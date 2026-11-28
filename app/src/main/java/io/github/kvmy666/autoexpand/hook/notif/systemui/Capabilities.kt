@@ -157,6 +157,8 @@ class Capabilities private constructor(
     val calculateVisibleType: Method?,
     val selectLayout: Method?,
 
+    val shadeSetExpanded: Method?,
+
     val setGroupExpanded: Method?,
     val collapseGroups: Method?,
     val getParent: Method?,
@@ -419,6 +421,14 @@ class Capabilities private constructor(
 
             val calculateVisibleType = anyMethod(content, "calculateVisibleType", 0)
             val selectLayout = anyMethod(content, "selectLayout", 2)
+            val shadeSetExpanded = method(
+                load(
+                    cl,
+                    "com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout",
+                ),
+                listOf("setIsExpanded"), listOf(java.lang.Boolean.TYPE),
+                java.lang.Void.TYPE, listOf("setisexpanded"),
+            )
 
             val setGroupExpanded = if (groupManager != null && entry != null) {
                 method(groupManager, listOf("setGroupExpanded"), listOf(entry, java.lang.Boolean.TYPE),
@@ -492,6 +502,8 @@ class Capabilities private constructor(
                 Piece("contentView", false, content != null, listOf("NotificationContentView")),
                 Piece("calculateVisibleType", false, calculateVisibleType != null, listOf("calculateVisibleType()")),
                 Piece("selectLayout", false, selectLayout != null, listOf("selectLayout(boolean,boolean)")),
+                Piece("shadeSetExpanded", false, shadeSetExpanded != null,
+                    listOf("NotificationStackScrollLayout.setIsExpanded(boolean)")),
                 Piece("isPinned", false, isPinned != null, listOf("isPinned()")),
                 Piece("isChildInGroup", false, isChildInGroup != null, listOf("isChildInGroup()")),
                 Piece("isSummaryWithChildren", false, isSummaryWithChildren != null, listOf("isSummaryWithChildren()")),
@@ -593,7 +605,8 @@ class Capabilities private constructor(
                 fGroupExpansionManager = fGroupExpansionManager, fPrivateLayout = fPrivateLayout,
                 fExpandedChild = fExpandedChild, fContainingNotification = fContainingNotification,
                 calculateVisibleType = calculateVisibleType,
-                selectLayout = selectLayout, setGroupExpanded = setGroupExpanded,
+                selectLayout = selectLayout, shadeSetExpanded = shadeSetExpanded,
+                setGroupExpanded = setGroupExpanded,
                 collapseGroups = collapseGroups, getParent = getParent,
                 getGroupSummary = getGroupSummary, fGroupSummary = fGroupSummary, rootEntry = rootEntry,
                 showNotification = showNotification, onEntryAdded = onEntryAdded,

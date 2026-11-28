@@ -51,6 +51,18 @@ class ExpandEngineModel(
     fun endGroupSession(reason: String = "test-collapseGroups"): Outcome =
         outcome(core.handle(CoreEvent.SessionEnd(reason)))
 
+    /**
+     * Model the adapter's session-start hook (`NotificationStackScrollLayout.setIsExpanded(true)`)
+     * on a plain shade re-open: it reaches the core without any row callback.
+     */
+    fun shadeOpen(reason: String = "test-shade-open"): Outcome {
+        out.clear()
+        reselects.clear()
+        val result = core.handle(CoreEvent.SessionStart(reason))
+        execute(result.writes)
+        return outcome(result)
+    }
+
     /** One adaptive engine; the same writer owns every surface. */
     override val installPlan: InstallPlan = InstallPlan(
         installed = listOf(
@@ -295,6 +307,9 @@ class ExpandEngineModel(
 
         override fun childrenOf(summaryKey: String): List<RowSnapshot> =
             world.childrenOf(summaryKey).mapNotNull { snapshot(it.key) }
+
+        override fun summaries(): List<RowSnapshot> =
+            world.allEntries().filter { it.isSummary }.mapNotNull { snapshot(it.key) }
 
         override fun summaryKeyOf(key: String): String? = world.entry(key)?.summaryKey
 

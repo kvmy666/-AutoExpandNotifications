@@ -120,6 +120,12 @@ data class RowSnapshot(
 interface CoreWorld {
     fun snapshot(key: String): RowSnapshot?
 
+    /**
+     * Every attached summary row; the proactive session-start path opens these without a row
+     * event. The production adapter enumerates its live row registry.
+     */
+    fun summaries(): List<RowSnapshot>
+
     fun childrenOf(summaryKey: String): List<RowSnapshot>
 
     /** Key of the summary a child belongs to; null when the pipeline has no summary for it. */
@@ -150,6 +156,13 @@ sealed interface CoreEvent {
      * `GroupExpansionManagerImpl.collapseGroups()`, or the keyguard came on). No writes.
      */
     data class SessionEnd(val reason: String) : CoreEvent
+
+    /**
+     * A new surface session began without a row callback, signalled by
+     * `NotificationStackScrollLayout.setIsExpanded(true)`. The engine proactively opens every
+     * eligible summary so a plain shade re-open needs no `Attach`/`Update`.
+     */
+    data class SessionStart(val reason: String) : CoreEvent
 
     data class Prefs(val facts: PrefsFacts) : CoreEvent
 
