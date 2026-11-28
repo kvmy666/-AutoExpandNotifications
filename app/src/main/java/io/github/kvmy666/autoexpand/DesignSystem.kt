@@ -31,6 +31,7 @@ import io.github.kvmy666.autoexpand.ui.components.AppSlider
 import io.github.kvmy666.autoexpand.ui.components.AppSwitch
 import io.github.kvmy666.autoexpand.ui.components.AppText
 import io.github.kvmy666.autoexpand.ui.components.Hairline
+import io.github.kvmy666.autoexpand.ui.components.AnimatedIcon
 import io.github.kvmy666.autoexpand.ui.theme.AppTheme
 import io.github.kvmy666.autoexpand.ui.theme.areaAccent
 import kotlin.math.ln
@@ -95,16 +96,34 @@ fun SectionLabel(
     text: String,
     color: Color = AppTheme.colors.muted,
     accent: Boolean = false,
+    icon: String? = null,
 ) {
+    val area = areaAccent()
     Row(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(width = 14.dp, height = 2.dp)
-                .background(areaAccent()),
-        )
+        if (icon != null) {
+            Box(
+                Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(area.copy(alpha = if (AppTheme.colors.isDark) 0.18f else 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                AnimatedIcon(
+                    asset = icon,
+                    modifier = Modifier.size(16.dp),
+                    tint = area,
+                )
+            }
+        } else {
+            Box(
+                Modifier
+                    .size(width = 14.dp, height = 2.dp)
+                    .background(area),
+            )
+        }
         Spacer(Modifier.width(8.dp))
         AppText(
             text = text.uppercase(),

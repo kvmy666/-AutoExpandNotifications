@@ -62,7 +62,10 @@ fun ReportScreen(
             )
 
             Spacer(Modifier.height(26.dp))
-            SectionLabel(stringResource(R.string.report_section_permission))
+            SectionLabel(
+                stringResource(R.string.report_section_permission),
+                icon = "report-problem.json",
+            )
             AppPanel {
                 AppRow(
                     title = stringResource(R.string.report_consent_title),

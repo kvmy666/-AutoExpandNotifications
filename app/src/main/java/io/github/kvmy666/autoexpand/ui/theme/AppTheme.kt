@@ -32,11 +32,10 @@ import io.github.alexzhirkevich.cupertino.theme.lightColorScheme
 import io.github.kvmy666.autoexpand.R
 
 // =============================================================================
-// AutoExpand design system — a monochrome, rule-based visual language.
-//
-// No shadows, no gradients, no colour accents. Surfaces are flat and separated
-// by hairlines; hierarchy comes from the type scale and generous spacing. The
-// only "colour" is the ink token, which is also used for the switch "on" track.
+// AutoExpand design system — a flat, rule-based visual language with one accent
+// per area. No shadows, no gradients, no Material defaults. Base surfaces stay
+// black/white; the accent appears only on the area icon tile, the section rule and
+// the switch ON track. Status colours mean working / attention / error everywhere.
 // =============================================================================
 
 @Immutable

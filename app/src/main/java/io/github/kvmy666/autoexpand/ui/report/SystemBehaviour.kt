@@ -93,7 +93,7 @@ fun systemBehaviourUi(
     if (snapshot == null) {
         return SystemBehaviourUi(
             headline = "Not checked yet",
-            note = "The live check is unavailable. Showing what usually happens.",
+            note = "Live check is off. Showing usual results.",
             rows = SURFACES.map {
                 SystemBehaviourRow(
                     title = it.title,
@@ -158,13 +158,13 @@ private fun healthText(health: SystemHealth): String = when (health) {
 }
 
 private fun description(counters: List<CounterRow>, decisions: List<DecisionRow>): String {
-    if (counters.isEmpty() && decisions.isEmpty()) return "No activity yet."
+    if (counters.isEmpty() && decisions.isEmpty()) return "Nothing has happened here yet."
     val applied = counters.sumOf { it.applied }
     val skipped = counters.sumOf { it.skipped }
     val failed = counters.sumOf { it.failed }
-    return buildString {
-        append(applied).append(" opened, ").append(skipped).append(" skipped")
-        if (failed > 0) append(", ").append(failed).append(" failed")
-        append('.')
+    return if (failed > 0) {
+        "Opened $applied, skipped $skipped, $failed failed."
+    } else {
+        "Opened $applied, skipped $skipped so far."
     }
 }

@@ -11,12 +11,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
+import com.airbnb.lottie.LottieProperty
+import com.airbnb.lottie.SimpleColorFilter
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.rememberLottieComposition
+import com.airbnb.lottie.compose.rememberLottieDynamicProperties
+import com.airbnb.lottie.compose.rememberLottieDynamicProperty
 import com.airbnb.lottie.compose.rememberLottiePainter
 import io.github.kvmy666.autoexpand.ui.theme.AppTheme
 import io.github.kvmy666.autoexpand.ui.theme.animationsEnabled
@@ -25,9 +28,10 @@ import io.github.kvmy666.autoexpand.ui.theme.animationsEnabled
  * Plays a bundled Lottie icon once on first composition and again whenever [replayKey]
  * changes. [asset] is a normalized JSON file in `assets/lottie/` (for example `bell.json`);
  * the dotLottie sources are kept only for provenance and are not loaded at runtime.
- * Icons are tinted flat ink (no colour); under reduce-motion the first frame is frozen
- * instead of animated. When the asset cannot be loaded a hairline square is drawn — never
- * a fabricated icon.
+ * Icons are tinted with the caller's area accent through Lottie dynamic properties
+ * (`COLOR_FILTER` on `"**"`), never by editing the JSON. Under reduce-motion the first
+ * frame is frozen instead of animated. When the asset cannot be loaded a hairline square
+ * is drawn — never a fabricated icon.
  */
 @Composable
 fun AnimatedIcon(
@@ -63,17 +67,24 @@ fun AnimatedIcon(
     if (loaded == null) {
         Box(modifier.border(1.dp, AppTheme.colors.hairline))
     } else {
-        // lottie-compose 6.6.6's manual-progress LottieAnimation has no colorFilter param;
-        // the painter + Image path applies the same SrcIn tint to the drawn frames.
+        // Tint through Lottie's own property system so every layer and shape uses the
+        // area accent. The JSON assets stay untouched.
+        val dynamicProperties = rememberLottieDynamicProperties(
+            rememberLottieDynamicProperty(
+                property = LottieProperty.COLOR_FILTER,
+                value = SimpleColorFilter(tint.toArgb()),
+                keyPath = arrayOf("**"),
+            ),
+        )
         val painter = rememberLottiePainter(
             composition = loaded,
             progress = progress.value,
+            dynamicProperties = dynamicProperties,
         )
         Image(
             painter = painter,
             contentDescription = contentDescription,
             modifier = modifier,
-            colorFilter = ColorFilter.tint(tint, BlendMode.SrcIn),
         )
     }
 }

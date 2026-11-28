@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -388,7 +389,10 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                     "notifications" -> {
                         // ── Auto-expand ──
                         SettingsCard {
-                            SectionLabel(stringResource(R.string.notif_section_auto))
+                            SectionLabel(
+                                stringResource(R.string.notif_section_auto),
+                                icon = "bell.json",
+                            )
                             ToggleRow(
                                 title = stringResource(R.string.expand_shade_title),
                                 description = stringResource(R.string.expand_shade_desc),
@@ -511,7 +515,11 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                 description = if (excludedCount == 0)
                                     stringResource(R.string.excluded_apps_desc_none)
                                 else
-                                    stringResource(R.string.excluded_apps_desc_count, excludedCount),
+                                    pluralStringResource(
+                                        R.plurals.excluded_apps_desc_count,
+                                        excludedCount,
+                                        excludedCount,
+                                    ),
                                 trailing = { Chevron() },
                                 onClick = { context.startActivity(Intent(context, AppListActivity::class.java)) }
                             )
@@ -523,7 +531,10 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                     "system" -> {
                         // ── Gestures ──
                         SettingsCard {
-                            SectionLabel(stringResource(R.string.sys_section_swipe))
+                            SectionLabel(
+                                stringResource(R.string.sys_section_swipe),
+                                icon = "sliders.json",
+                            )
                             ToggleRow(
                                 title = stringResource(R.string.disable_back_haptic_title),
                                 description = stringResource(R.string.disable_back_haptic_desc),
@@ -592,7 +603,8 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                         SettingsCard {
                             SectionLabel(
                                 stringResource(R.string.keyboard_section_master),
-                                color = AppTheme.colors.ink
+                                color = AppTheme.colors.ink,
+                                icon = "keyboard.json",
                             )
                             ToggleRow(
                                 title = stringResource(R.string.keyboard_enhancer_enabled_title),

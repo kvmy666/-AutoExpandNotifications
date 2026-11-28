@@ -83,7 +83,11 @@ internal fun SnapperSettingsCard(
     )
 
     AppPanel(modifier = Modifier.fillMaxWidth()) {
-        SectionLabel(stringResource(R.string.snapper_section_title), accent = true)
+        SectionLabel(
+            stringResource(R.string.snapper_section_title),
+            accent = true,
+            icon = "screenshot.json",
+        )
 
         // ── Overlay permission warning ────────────────────────────────────────
         if (!hasOverlayPermission) {

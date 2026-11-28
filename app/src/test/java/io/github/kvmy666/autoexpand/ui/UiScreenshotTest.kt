@@ -120,12 +120,12 @@ class UiScreenshotTest {
         navigate("home_notifications")
         // The section is far below the fold. Scroll the label into view, then scroll its last
         // row so the label and its four rows sit together in the viewport.
-        composeRule.onNodeWithText("How it works now", ignoreCase = true, substring = true)
+        composeRule.onNodeWithText("STATUS", ignoreCase = false, substring = true)
             .performScrollTo()
         settle()
         composeRule.onNodeWithText("Groups").performScrollTo()
         settle()
-        composeRule.onNodeWithText("How it works now", ignoreCase = true, substring = true)
+        composeRule.onNodeWithText("STATUS", ignoreCase = false, substring = true)
             .assertIsDisplayed()
         captureAll("notifications")
     }

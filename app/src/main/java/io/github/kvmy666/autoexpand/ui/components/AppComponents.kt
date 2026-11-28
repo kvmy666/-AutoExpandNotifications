@@ -144,17 +144,38 @@ fun Hairline(
 }
 
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+fun SectionLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: String? = null,
+) {
+    val area = areaAccent()
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The area colour is the one signal a scanning user can follow.
-        Box(
-            Modifier
-                .size(width = 14.dp, height = 2.dp)
-                .background(areaAccent()),
-        )
+        if (icon != null) {
+            Box(
+                Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(area.copy(alpha = if (AppTheme.colors.isDark) 0.18f else 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                AnimatedIcon(
+                    asset = icon,
+                    modifier = Modifier.size(16.dp),
+                    tint = area,
+                )
+            }
+        } else {
+            // The area colour is the one signal a scanning user can follow.
+            Box(
+                Modifier
+                    .size(width = 14.dp, height = 2.dp)
+                    .background(area),
+            )
+        }
         Spacer(Modifier.width(8.dp))
         AppText(
             text = text.uppercase(),

@@ -98,7 +98,10 @@ internal fun TestingScreen(
 
         // ── Delay ─────────────────────────────────────────────────────────────
         AppPanel {
-            SectionLabel(stringResource(R.string.testing_delay_section))
+            SectionLabel(
+                stringResource(R.string.testing_delay_section),
+                icon = "lab-flask.json",
+            )
             AppText(
                 stringResource(R.string.testing_delay_desc),
                 style = AppTheme.type.bodySmall,

@@ -78,7 +78,7 @@ object TestNotifier {
         ),
         Inbox(
             "List message",
-            "Five short lines."
+            "A list with five short lines."
         ),
         LongText(
             "Very long message",
@@ -89,7 +89,7 @@ object TestNotifier {
             "A summary and two messages."
         ),
         StaleThenFresh(
-            "Old and new message",
+            "Old, then new",
             "A new message arrives in an old group."
         ),
         AutoGroupFlood(
@@ -98,7 +98,7 @@ object TestNotifier {
         ),
         Silent(
             "Quiet message",
-            "No pop-up. Shade only."
+            "No pop-up, only in the shade."
         ),
         LoneGroupChild(
             "One group message",
@@ -114,10 +114,10 @@ object TestNotifier {
         ),
         GroupSummaryFirst(
             "Group, summary first",
-            "Summary before the messages."
+            "Summary shown before the messages."
         ),
         WhenZero(
-            "Message with no time",
+            "No-time message",
             "A message with an empty time field."
         ),
         Ongoing(
@@ -288,7 +288,7 @@ object TestNotifier {
         .build()
 
     private fun whenZero(context: Context) = base(context)
-        .setContentTitle("Message with no time")
+        .setContentTitle("No-time message")
         .setContentText("The time field is empty")
         .setWhen(0L)
         .setShowWhen(false)

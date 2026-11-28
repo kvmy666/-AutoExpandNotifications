@@ -3,7 +3,7 @@
 Opens notifications for you — in pop-ups, the shade and on the lock screen.
 
 ![Expanded pop-up](screenshots/popup-expanded.jpg)
-![An open group in the shade](screenshots/shade-group.jpg)
+![A group in the shade](screenshots/shade-group.jpg)
 ![The app home, with one colour per area](screenshots/app-home.jpg)
 
 ## Supported phones

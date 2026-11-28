@@ -517,7 +517,11 @@ internal fun ZonesTab(
     // Master toggle + size adjust card ────────────────────────────────────────
     AppPanel {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
-            SectionLabel(stringResource(R.string.home_zones_title), accent = true)
+            SectionLabel(
+                stringResource(R.string.home_zones_title),
+                accent = true,
+                icon = "tap.json",
+            )
             ToggleRow(
                 title = stringResource(R.string.zones_master_title),
                 description = stringResource(R.string.zones_master_desc),

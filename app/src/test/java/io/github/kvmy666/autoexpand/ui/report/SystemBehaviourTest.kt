@@ -41,7 +41,7 @@ class SystemBehaviourTest {
         )
         assertEquals("Checked just now", ui.headline)
         assertEquals("Working", ui.rows[0].status)
-        assertTrue(ui.rows[0].description.contains("2 opened, 1 skipped"))
+        assertTrue(ui.rows[0].description.contains("Opened 2, skipped 1 so far"))
         assertEquals(SystemHealth.WORKING, ui.rows[0].health)
         assertEquals("Working", ui.rows[1].status)
         assertEquals("Working", ui.rows[2].status)
