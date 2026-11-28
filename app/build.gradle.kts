@@ -99,6 +99,12 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            all {
+                it.systemProperty("robolectric.graphicsMode", "NATIVE")
+                it.systemProperty("roborazzi.test.record", "true")
+                it.maxHeapSize = "1536m"
+                it.maxParallelForks = 1
+            }
         }
     }
 
@@ -129,10 +135,23 @@ dependencies {
     // this machine's Gradle cache, while 2.8.7 is. Same API, no runtime change.
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.lifecycle:lifecycle-service:2.8.7")
+    // iOS-style monochrome controls (CupertinoSwitch/SegmentedControl) for the redesigned UI.
+    // Only the core Cupertino artifact is used; cupertino-adaptive is intentionally not added.
+    implementation(libs.cupertino)
+    // Airbnb Lottie (not Compottie: Compottie 2.x needs Kotlin 2.3+/Compose 1.10+; the only
+    // Kotlin-2.1-compatible Compottie 1.1.2 merely wraps lottie-compose 6.4.0).
+    implementation(libs.lottie.compose)
 
     // JVM unit tests. Robolectric supplies a real SQLite for ClipboardDatabase; the
     // policy tests need none of it and run on plain JUnit.
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    // Roborazzi for Wave-3 screenshot tests. The Gradle plugin is intentionally not applied
+    // yet (AGP 8.13 compatibility); the runner/config properties above are enough.
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

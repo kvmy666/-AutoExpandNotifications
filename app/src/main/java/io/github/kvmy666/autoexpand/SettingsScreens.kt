@@ -9,37 +9,21 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,21 +50,32 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.produceState
 import java.util.concurrent.TimeUnit
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.ui.graphics.graphicsLayer
+import io.github.kvmy666.autoexpand.ui.components.AppCheck
+import io.github.kvmy666.autoexpand.ui.components.AppDialog
+import io.github.kvmy666.autoexpand.ui.components.AppPanel
+import io.github.kvmy666.autoexpand.ui.components.AppRow
+import io.github.kvmy666.autoexpand.ui.components.AppSnackbarHost
+import io.github.kvmy666.autoexpand.ui.components.AppSnackbarState
+import io.github.kvmy666.autoexpand.ui.components.AppText
+import io.github.kvmy666.autoexpand.ui.components.AppTextField
+import io.github.kvmy666.autoexpand.ui.components.AppTopBar
+import io.github.kvmy666.autoexpand.ui.components.Chevron
+import io.github.kvmy666.autoexpand.ui.report.ReportScreen
+import io.github.kvmy666.autoexpand.ui.report.previewReportUiState
+import io.github.kvmy666.autoexpand.ui.theme.AppTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsScreen(prefs: SharedPreferences) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbar = remember { AppSnackbarState() }
     val rebootMsg = stringResource(R.string.reboot_required)
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     // ── Navigation state ──────────────────────────────────────────────────────
     var selectedFeature by remember { mutableStateOf<String?>(null) }
+
+    // ── Report shell state (visual only — no prefs, no network) ───────────────
+    var reportState by remember { mutableStateOf(previewReportUiState()) }
 
     // ── What's New dialog ─────────────────────────────────────────────────────
     var showWhatsNew by remember { mutableStateOf(!prefs.getBoolean("whats_new_seen_3_3_5", false)) }
@@ -210,10 +205,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
         prefs.edit().putBoolean(key, value).apply()
         MainActivity.makePrefsWorldReadable(context)
         MainActivity.broadcastPref(context, key, if (value) "1" else "0")
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(rebootMsg)
-        }
+        scope.launch { snackbar.show(rebootMsg) }
     }
 
     fun onStringPref(key: String, value: String) {
@@ -225,94 +217,95 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
     BackHandler(enabled = selectedFeature != null) { selectedFeature = null }
 
     if (showWhatsNew) {
-        AlertDialog(
-            onDismissRequest = {
+        AppDialog(
+            title = "What's new in v3.3.5",
+            onDismiss = {
                 if (whatsNewDontShow) prefs.edit().putBoolean("whats_new_seen_3_3_5", true).apply()
                 showWhatsNew = false
             },
-            title = { Text("What's New in v3.3.5") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("New", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                    Text("• Copied images are saved to the clipboard vault. Copy a picture anywhere and it waits in the vault next to your text, ready to paste back")
-                    Text("• Off by default — switch it on under Keyboard › Save copied images")
-                    Text("• Tap an image to paste it, long-press to pin it. Pinned images are never removed to make room")
-                    Text("• Choose how many images to keep and how much space they may use. When a limit is reached the oldest unpinned image goes first, and the vault shows what it is using")
-                    Text("• \"Delete all\" is now two buttons — texts and images — each of which leaves the other kind alone, with 15 seconds to undo")
-                    Spacer(Modifier.height(4.dp))
-                    Text("Private by design", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                    Text("• Images are stored inside the keyboard's own private data. Nothing is uploaded, no new permission is asked for, and no other app on the phone can read them")
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = whatsNewDontShow, onCheckedChange = { whatsNewDontShow = it })
-                        Text("Don't show this again", modifier = Modifier.padding(start = 4.dp))
-                    }
+            dismissLabel = "Got it",
+            body = null
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AppText("New", style = AppTheme.type.label, fontWeight = FontWeight.SemiBold, color = AppTheme.colors.ink)
+                AppText("• Copied images are saved to the clipboard vault. Copy a picture anywhere and it waits in the vault next to your text, ready to paste back")
+                AppText("• Off by default — switch it on under Keyboard › Save copied images")
+                AppText("• Tap an image to paste it, long-press to pin it. Pinned images are never removed to make room")
+                AppText("• Choose how many images to keep and how much space they may use. When a limit is reached the oldest unpinned image goes first, and the vault shows what it is using")
+                AppText("• \"Delete all\" is now two buttons — texts and images — each of which leaves the other kind alone, with 15 seconds to undo")
+                Spacer(Modifier.height(4.dp))
+                AppText("Private by design", style = AppTheme.type.label, fontWeight = FontWeight.SemiBold, color = AppTheme.colors.ink)
+                AppText("• Images are stored inside the keyboard's own private data. Nothing is uploaded, no new permission is asked for, and no other app on the phone can read them")
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppCheck(checked = whatsNewDontShow, onCheckedChange = { whatsNewDontShow = it })
+                    AppText("Don't show this again", modifier = Modifier.padding(start = 4.dp))
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (whatsNewDontShow) prefs.edit().putBoolean("whats_new_seen_3_3_5", true).apply()
-                    showWhatsNew = false
-                }) { Text("Got it") }
             }
-        )
+        }
     }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        when (selectedFeature) {
-                            "notifications" -> "Notifications"
-                            "keyboard"      -> "Keyboard Enhancer"
-                            "snapper"       -> "Screen Snapper"
-                            "guide"         -> "Guide"
-                            "zones"         -> "Status Bar Zones"
-                            "system"        -> "System Behavior"
-                            "testing"       -> "Testing"
-                            else            -> stringResource(R.string.app_name)
-                        }
-                    )
-                },
-                navigationIcon = {
-                    if (selectedFeature != null) {
-                        IconButton(onClick = { selectedFeature = null }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                },
-                scrollBehavior = scrollBehavior
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { padding ->
-      Crossfade(targetState = selectedFeature, animationSpec = tween(260), label = "screen") { feature ->
-        if (feature == null) {
-            HomeScreen(
-                isActive             = isActive,
-                rootAvailable        = rootAvailable,
-                shadeEnabled         = shadeEnabled,
-                snapperMasterEnabled = snapperMasterEnabled,
-                zonesEnabled         = zonesEnabled,
-                kbEnhancerEnabled    = kbEnhancerEnabled,
-                systemBehaviorEnabled = keepScreenOnEnabled || backHapticEnabled || globalSearchEnterEnabled,
-                modifier             = Modifier.padding(padding),
-                onNavigate           = { selectedFeature = it }
-            )
-        } else {
+    if (selectedFeature == "report") {
+        // Report has its own AppScreen bar, so it takes the whole window.
+        ReportScreen(
+            state = reportState,
+            onConsentChange = { reportState = reportState.copy(consent = it) },
+            onSend = {},
+            onCopyTicket = {},
+            onBack = { selectedFeature = null }
+        )
+    } else {
+        Box(Modifier.fillMaxSize().background(AppTheme.colors.bg)) {
             Column(
-                modifier = Modifier
+                Modifier
                     .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .then(if (selectedFeature != null) Modifier.statusBarsPadding() else Modifier)
             ) {
+                if (selectedFeature != null) {
+                    AppTopBar(
+                        title = when (selectedFeature) {
+                            "notifications" -> "Notifications"
+                            "keyboard"      -> "Keyboard"
+                            "snapper"       -> "Snapper"
+                            "guide"         -> "Guide"
+                            "zones"         -> "Status Zones"
+                            "system"        -> "System Behaviour"
+                            "testing"       -> "Testing"
+                            "report"        -> "Report"
+                            else            -> stringResource(R.string.app_name)
+                        },
+                        onBack = { selectedFeature = null }
+                    )
+                }
+                Crossfade(
+                    targetState = selectedFeature,
+                    modifier = Modifier.weight(1f),
+                    animationSpec = tween(260),
+                    label = "screen"
+                ) { feature ->
+                    if (feature == null) {
+                        HomeScreen(
+                            isActive             = isActive,
+                            rootAvailable        = rootAvailable,
+                            shadeEnabled         = shadeEnabled,
+                            snapperMasterEnabled = snapperMasterEnabled,
+                            zonesEnabled         = zonesEnabled,
+                            kbEnhancerEnabled    = kbEnhancerEnabled,
+                            systemBehaviorEnabled = keepScreenOnEnabled || backHapticEnabled || globalSearchEnterEnabled,
+                            modifier             = Modifier,
+                            onNavigate           = { selectedFeature = it }
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
                 when (feature) {
 
                     // ── Notifications ─────────────────────────────────────────────
@@ -332,18 +325,18 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                 checked = headsUpEnabled,
                                 onCheckedChange = { headsUpEnabled = it; onToggle("expand_headsup_enabled", it) }
                             )
-                            OutlinedTextField(
-                                value           = headsUpMaxLines,
-                                onValueChange   = { v ->
+                            AppTextField(
+                                value         = headsUpMaxLines,
+                                onValueChange = { v ->
                                     headsUpMaxLines = v.filter { it.isDigit() }
                                     prefs.edit().putString("headsup_max_lines", headsUpMaxLines).apply()
                                     MainActivity.makePrefsWorldReadable(context)
                                 },
-                                label           = { Text(stringResource(R.string.headsup_max_lines_title)) },
-                                supportingText  = { Text(stringResource(R.string.headsup_max_lines_desc)) },
-                                modifier        = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine      = true
+                                label         = stringResource(R.string.headsup_max_lines_title),
+                                supporting    = stringResource(R.string.headsup_max_lines_desc),
+                                modifier      = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                                keyboardType  = KeyboardType.Number,
+                                singleLine    = true
                             )
                             ToggleRow(
                                 title = "Limit lines in shade & lock screen",
@@ -389,7 +382,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                         // ── Advanced (master kill-switch, set apart so it isn't toggled by mistake) ──
                         SettingsCard {
-                            SectionLabel("Advanced", color = MaterialTheme.colorScheme.error)
+                            SectionLabel("Advanced", color = AppTheme.colors.ink)
                             ToggleRow(
                                 title = "Disable Heads-Up Hooks",
                                 description = "Master kill-switch — when ON, no auto-expand or HUD layout hooks run. Use this if your ROM produces a blank or oversized HUD.",
@@ -398,21 +391,43 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                             )
                         }
 
-                        VaultCard(
-                            onClick = { context.startActivity(Intent(context, AppListActivity::class.java)) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                                Text(text = stringResource(R.string.excluded_apps_title), style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    text = if (excludedCount == 0)
-                                        stringResource(R.string.excluded_apps_desc_none)
-                                    else
-                                        stringResource(R.string.excluded_apps_desc_count, excludedCount),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                        // ── System behaviour (read-only summary of each surface) ──
+                        AppPanel {
+                            SectionLabel("System behaviour")
+                            AppText(
+                                "What the engine does on each surface. Read-only for now.",
+                                style = AppTheme.type.bodySmall,
+                                color = AppTheme.colors.muted,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                            )
+                            AppRow(
+                                title = "Heads-up",
+                                description = "Expands the banner to the full body. Group children wait for the banner to end before collapsing."
+                            )
+                            AppRow(
+                                title = "Shade",
+                                description = "Expands notifications on arrival. Group summaries open in place."
+                            )
+                            AppRow(
+                                title = "Lock screen",
+                                description = "Expands in place. Group expansion is skipped so neighbouring rows keep their space."
+                            )
+                            AppRow(
+                                title = "Groups",
+                                description = "The summary shows the newest message; children stay one line unless enabled above."
+                            )
+                        }
+
+                        AppPanel {
+                            AppRow(
+                                title = stringResource(R.string.excluded_apps_title),
+                                description = if (excludedCount == 0)
+                                    stringResource(R.string.excluded_apps_desc_none)
+                                else
+                                    stringResource(R.string.excluded_apps_desc_count, excludedCount),
+                                trailing = { Chevron() },
+                                onClick = { context.startActivity(Intent(context, AppListActivity::class.java)) }
+                            )
                         }
 
                     }
@@ -439,10 +454,10 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                 checked = keepScreenOnEnabled,
                                 onCheckedChange = { keepScreenOnEnabled = it; onToggle("keep_screen_on_enabled", it) }
                             )
-                            Text(
+                            AppText(
                                 text = stringResource(R.string.keep_screen_on_warning),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AppColors.Warning,
+                                style = AppTheme.type.bodySmall,
+                                color = AppTheme.colors.muted,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                             )
                         }
@@ -476,7 +491,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                         SettingsCard {
                             SectionLabel(
                                 stringResource(R.string.keyboard_enhancer_title),
-                                color = MaterialTheme.colorScheme.primary
+                                color = AppTheme.colors.ink
                             )
                             ToggleRow(
                                 title = stringResource(R.string.keyboard_enhancer_enabled_title),
@@ -553,13 +568,13 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                             onStringPref("clip_img_max_mb", it)
                                         }
                                     )
-                                    Text(
+                                    AppText(
                                         "Oldest unpinned images are removed first when a limit is reached. " +
                                             "Pinned images are never removed automatically. " +
                                             "Counts and usage are shown in the clipboard popup on the keyboard, " +
                                             "which is the only process that can read the store.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = AppColors.TextDim,
+                                        style = AppTheme.type.bodySmall,
+                                        color = AppTheme.colors.muted,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                     )
                                 }
@@ -584,28 +599,28 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                             shotToClipboard = it; onToggle("shot_to_clipboard_enabled", it)
                                         }
                                     )
-                                    Text(
+                                    AppText(
                                         "Screenshots share the limits above. They are picked up by the " +
                                             "keyboard, so one taken while the keyboard has not run yet appears " +
                                             "the next time you open it. Requires Gboard's photo access, which " +
                                             "it already has — nothing new is asked for.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = AppColors.TextDim,
+                                        style = AppTheme.type.bodySmall,
+                                        color = AppTheme.colors.muted,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                     )
                                 }
                             }
                             AnimatedVisibility(visible = btnClipboardEnabled) {
-                                OutlinedTextField(
+                                AppTextField(
                                     value = clipboardMaxEntries,
                                     onValueChange = {
                                         clipboardMaxEntries = it.filter { c -> c.isDigit() }
                                         onStringPref("clipboard_max_entries", clipboardMaxEntries)
                                     },
-                                    label = { Text(stringResource(R.string.keyboard_clipboard_max_title)) },
-                                    supportingText = { Text(stringResource(R.string.keyboard_clipboard_max_desc)) },
+                                    label = stringResource(R.string.keyboard_clipboard_max_title),
+                                    supporting = stringResource(R.string.keyboard_clipboard_max_desc),
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(bottom = 8.dp),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    keyboardType = KeyboardType.Number,
                                     singleLine = true
                                 )
                             }
@@ -657,19 +672,19 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                             )
                             AnimatedVisibility(visible = btnShortcutEnabled) {
                               Column {
-                                OutlinedTextField(
+                                AppTextField(
                                     value = shortcut1,
                                     onValueChange = { shortcut1 = it; onStringPref("shortcut_text_1", it) },
-                                    label = { Text(stringResource(R.string.keyboard_shortcut1_title)) },
+                                    label = stringResource(R.string.keyboard_shortcut1_title),
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                                     singleLine = false,
                                     maxLines = 3
                                 )
-                                OutlinedTextField(
+                                AppTextField(
                                     value = shortcut2,
                                     onValueChange = { shortcut2 = it; onStringPref("shortcut_text_2", it) },
-                                    label = { Text(stringResource(R.string.keyboard_shortcut2_title)) },
-                                    supportingText = { Text(stringResource(R.string.keyboard_shortcut2_desc)) },
+                                    label = stringResource(R.string.keyboard_shortcut2_title),
+                                    supporting = stringResource(R.string.keyboard_shortcut2_desc),
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                                     singleLine = false,
                                     maxLines = 3
@@ -899,9 +914,15 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                 }
 
                 Spacer(modifier = Modifier.padding(bottom = 8.dp))
+                        }
+                    }
+                }
             }
+            AppSnackbarHost(
+                snackbar,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+            )
         }
-      }
     }
 }
 
@@ -910,16 +931,15 @@ internal fun GuideScreen() {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
         // Privacy banner
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        AppPanel {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("🔒 100% Local & Private", style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text(
+                AppText("🔒 100% Local & Private", style = AppTheme.type.headline, color = AppTheme.colors.ink)
+                AppText(
                     "Everything in this module runs entirely on your device. No data is ever collected, " +
                     "sent to any server, or shared with anyone. No internet permission is used. " +
                     "Screenshots, clipboard contents, and all settings stay local.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    style = AppTheme.type.body,
+                    color = AppTheme.colors.muted
                 )
             }
         }
@@ -1044,29 +1064,28 @@ internal fun GuideScreen() {
 @Composable
 internal fun GuideCard(title: String, sections: List<Pair<String, String>>) {
     var expanded by remember { mutableStateOf(false) }
-    val chevron by animateFloatAsState(if (expanded) 180f else 0f, tween(220), label = "guide-chevron")
-    VaultCard(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+    val chevron by animateFloatAsState(if (expanded) 90f else 0f, tween(220), label = "guide-chevron")
+    AppPanel(modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(title, style = MaterialTheme.typography.titleSmall,
+                AppText(title, style = AppTheme.type.headline,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary)
-                Text("▼",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.graphicsLayer { rotationZ = chevron })
+                    color = AppTheme.colors.ink)
+                Chevron(
+                    modifier = Modifier.graphicsLayer { rotationZ = chevron },
+                    color = AppTheme.colors.muted,
+                )
             }
             AnimatedVisibility(visible = expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     sections.forEach { (heading, body) ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(heading, style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(body, style = MaterialTheme.typography.bodyMedium)
+                            AppText(heading, style = AppTheme.type.label, color = AppTheme.colors.muted)
+                            AppText(body, style = AppTheme.type.body, color = AppTheme.colors.ink)
                         }
                     }
                 }
