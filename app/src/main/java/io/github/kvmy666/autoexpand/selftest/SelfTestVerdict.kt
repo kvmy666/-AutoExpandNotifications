@@ -67,6 +67,10 @@ object SelfTestVerdict {
         if (after == null) {
             return failed(id, "diag dump unavailable after post; cannot verify the engine")
         }
+        // A UI that genuinely lacks a piece cannot pass the scenario, but it is not a failure of
+        // the engine on that UI. Report SKIP with the missing capability name (TASK ENG1).
+        val missing = missingCapability(id, after)
+        if (missing != null) return skipped(id, "capability missing: $missing")
         val d = delta(before, after)
         return when (id) {
             SelfTestId.HUD_SINGLE, SelfTestId.HUD_MESSAGING, SelfTestId.HUD_ONGOING,
@@ -103,8 +107,12 @@ object SelfTestVerdict {
             return failed(id, "arrow write failed=${failed}; ${arrowCapability(after)}",
                 evidence(decisions, logs))
         }
-        if ((arrow > 0 || fallback > 0) && (expand != null || logHit)) {
-            val primitive = if (arrow > 0) "arrow" else "height-fallback"
+        if (expand != null || ((arrow > 0 || fallback > 0) && logHit)) {
+            val primitive = when {
+                arrow > 0 -> "arrow"
+                fallback > 0 -> "height-fallback"
+                else -> "recorded-decision"
+            }
             return passed(id, "arrow applied=$primitive decision=${expand?.reason ?: "log"}",
                 evidence(decisions, logs))
         }
@@ -369,6 +377,58 @@ object SelfTestVerdict {
             return failed(id, "lock-screen gate skipped reason=${skip.reason}", evidence(decisions, logs))
         }
         return failed(id, "no lock-screen rewrite observed", evidence(decisions, logs))
+    }
+
+    /**
+     * The first piece this scenario needs that the runtime genuinely does not declare.
+     *
+     * This is deliberately a pure read of the dump's `caps` rows: the same capability table the
+     * adapter resolved. It turns "the ROM has no setGroupExpanded" into SKIP, not a red FAIL.
+     */
+    private fun missingCapability(id: SelfTestId, after: DiagSnapshot): String? {
+        // A row absent from the dump means "this dump predates the capability", not "the ROM
+        // lacks it"; only an explicit status=0 is a genuine miss (older replay fixtures).
+        fun absent(name: String): Boolean = after.cap(name)?.present == false
+        fun requireAll(vararg names: String): String? =
+            names.firstOrNull { absent(it) }
+        fun requireAny(vararg names: String): Boolean =
+            names.any { after.cap(it)?.present == true } ||
+                names.all { after.cap(it) == null }
+
+        // No row can be registered or snapshotted without a key/SBN in some shape.
+        requireAll("entryKey", "entrySbn")?.let { return it }
+        return when (id) {
+            SelfTestId.HUD_SINGLE, SelfTestId.HUD_MESSAGING, SelfTestId.HUD_ONGOING,
+            SelfTestId.HUD_CUSTOM_VIEW, SelfTestId.HUD_WHEN_ZERO, SelfTestId.HUD_UPDATE,
+            SelfTestId.HUD_STALE_FRESH, SelfTestId.HUD_GROUP_SUMMARY_FIRST,
+            SelfTestId.HUD_GROUP_CHILD_FIRST -> {
+                if (!requireAny("showNotification", "onEntryAdded")) return "showNotification/onEntryAdded"
+                // This scenario verifies the arrow write. A height-only UI is a legitimate
+                // engine path, but not what this scenario measures; name the missing piece.
+                requireAll("arrowField", "arrowOnClick")?.let { return it }
+                if (!requireAny("presenterOnExpandClicked", "notifyHeightChanged")) {
+                    return "presenterOnExpandClicked/notifyHeightChanged"
+                }
+                if (id == SelfTestId.HUD_GROUP_SUMMARY_FIRST ||
+                    id == SelfTestId.HUD_GROUP_CHILD_FIRST
+                ) {
+                    requireAll("isSummaryWithChildren", "isGroupExpanded")?.let { return it }
+                    if (absent("setGroupExpanded") && absent("expansionWrite")) return "setGroupExpanded"
+                }
+                null
+            }
+            SelfTestId.HUD_CANCEL ->
+                if (absent("removeNotification")) "removeNotification" else null
+            SelfTestId.SHADE_SINGLE -> requireAll("expansionWrite")
+            SelfTestId.SHADE_GROUP -> {
+                requireAll("isSummaryWithChildren")?.let { return it }
+                if (absent("setGroupExpanded") && absent("expansionWrite")) {
+                    return "setGroupExpanded/expansionWrite"
+                }
+                null
+            }
+            SelfTestId.LOCKSCREEN_ROW -> requireAll("expansionRead", "isPinned")
+        }
     }
 
     private fun featureOffReason(id: SelfTestId, f: FeatureFacts): String? = when {

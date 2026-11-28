@@ -96,6 +96,31 @@ object HudWriteScope {
 }
 
 /**
+ * Marks a write the adapter performs itself.
+ *
+ * On A16/17 the shade setter is `ExpandableNotificationRow.setUserExpanded(boolean, boolean)`,
+ * which is also the method the adapter writes for a child collapse. The shade observer must not
+ * feed our own write back into the core as a stock collapse request.
+ */
+object EngineWriteScope {
+    private val depth = object : ThreadLocal<Int>() {
+        override fun initialValue(): Int = 0
+    }
+
+    fun <T> suppress(block: () -> T): T {
+        depth.set((depth.get() ?: 0) + 1)
+        return try {
+            block()
+        } finally {
+            val d = (depth.get() ?: 0) - 1
+            depth.set(if (d > 0) d else 0)
+        }
+    }
+
+    fun isSuppressed(): Boolean = (depth.get() ?: 0) > 0
+}
+
+/**
  * The only reflection layer.
  *
  * Every field/method read and write the engine asks for happens here. The pure [ExpandEngine]
@@ -109,6 +134,16 @@ class SystemUiAdapter(
     lateinit var caps: Capabilities
         private set
 
+    /**
+     * The three runtime carriers of one notification's identity. Exactly one of `entry`/`adapter`
+     * is enough; `row` is filled whenever the caller gave a row or the carriers can reach it.
+     */
+    private data class Identity(
+        val entry: Any?,
+        val adapter: Any?,
+        val row: Any?,
+    )
+
     private var engine: ExpandEngine? = null
 
     /** key -> row. Weak so a detached row is not pinned by the module. */
@@ -117,6 +152,8 @@ class SystemUiAdapter(
     private val entries = ConcurrentHashMap<String, WeakReference<Any>>()
     /** package -> summary keys currently in the registry, verified live on read. */
     private val summaryKeys = ConcurrentHashMap<String, MutableSet<String>>()
+    /** A16/17 only: rows seen in the same app group, even before its summary is rendered. */
+    private val groupMembers = ConcurrentHashMap<String, MutableSet<String>>()
     /** Packages already back-filled once from the registry; later summaries register themselves. */
     private val summaryScanned = ConcurrentHashMap.newKeySet<String>()
     /** The key whose HUD expansion is being forced through the layout primitives. */
@@ -174,6 +211,16 @@ class SystemUiAdapter(
         DiagState.adapter = this
     }
 
+    /** JVM shape tests: install a resolver without the Xposed package bind. */
+    internal fun bindCapabilitiesForTest(capabilities: Capabilities) {
+        caps = capabilities
+    }
+
+    /** JVM shape tests: execute writes without naming the Xposed hook-param type. */
+    internal fun executeForTest(writes: List<CoreWrite>) {
+        execute(writes)
+    }
+
     /** The capability object even when a required piece is missing (the dump needs the miss). */
     fun capabilitiesForDiag(): Capabilities? = if (::caps.isInitialized) caps else Capabilities.peek()
 
@@ -192,9 +239,9 @@ class SystemUiAdapter(
     // ── registry ─────────────────────────────────────────────────────────────
 
     fun register(row: Any): String? {
-        val entry = entryOf(row) ?: return null
-        val key = callString(caps.entryGetKey, entry) ?: return null
-        entries[key] = WeakReference(entry)
+        val identity = identityOfRow(row)
+        val key = keyOfIdentity(identity) ?: return null
+        identity.entry?.let { entries[key] = WeakReference(it) }
         rows[key] = WeakReference(row)
         noteSummary(key, row)
         return key
@@ -202,9 +249,10 @@ class SystemUiAdapter(
 
     fun registerEntry(entry: Any?): String? {
         entry ?: return null
-        val key = callString(caps.entryGetKey, entry) ?: return null
-        entries[key] = WeakReference(entry)
-        val row = callAny(caps.entryGetRow, entry)
+        val identity = identityOfEntry(entry)
+        val key = keyOfIdentity(identity) ?: return null
+        identity.entry?.let { entries[key] = WeakReference(it) }
+        val row = identity.row
         if (row != null) {
             rows[key] = WeakReference(row)
             noteSummary(key, row)
@@ -217,13 +265,13 @@ class SystemUiAdapter(
     fun rowFor(key: String): Any? {
         rows[key]?.get()?.let { return it }
         val entry = entries[key]?.get() ?: return null
-        val row = callAny(caps.entryGetRow, entry) ?: return null
+        val row = rowOfEntry(entry) ?: return null
         rows[key] = WeakReference(row)
         noteSummary(key, row)
         return row
     }
 
-    fun keyOf(row: Any): String? = entryOf(row)?.let { callString(caps.entryGetKey, it) }
+    fun keyOf(row: Any): String? = keyOfIdentity(identityOfRow(row))
 
     /** Cheap keyguard read for the hot `isExpanded(boolean)` hook. */
     fun isOnKeyguard(row: Any): Boolean = boolField(caps.fOnKeyguard, row, "mOnKeyguard")
@@ -264,16 +312,33 @@ class SystemUiAdapter(
     }
 
     fun snapshot(row: Any): RowSnapshot? {
-        val entry = entryOf(row) ?: return null
-        val sbn = sbnOf(entry) ?: return null
+        val identity = identityOfRow(row)
+        val entry = identity.entry
+        val sbn = sbnOfIdentity(identity) ?: return null
         val key = callString(caps.sbnKey, sbn) ?: return null
         // Every snapshot also refreshes the registry: `childrenOf` reads child rows and the
         // core may write one of their keys, so the row has to be resolvable by key afterwards.
-        if (entries[key]?.get() !== entry) entries[key] = WeakReference(entry)
+        if (entry != null && entries[key]?.get() !== entry) entries[key] = WeakReference(entry)
         if (rows[key]?.get() !== row) rows[key] = WeakReference(row)
         noteSummary(key, row)
         val pkg = callString(caps.sbnPackage, sbn)
-        val groupKey = callString(caps.sbnGroupKey, sbn)
+        val rawGroupKey = callString(caps.sbnGroupKey, sbn)
+        val pipelineGrouped = pipelineGroupedOf(identity)
+        val parentSummary = parentRowIsSummary(identity)
+        val basePkgSummary = pkgHasLiveSummary(pkg) || parentSummary
+        // Some A16/17 builds keep the app's raw group id (`…TEST_GROUP`) with no `g:`/`c:`
+        // marker. The pipeline (or a live summary) still proves it is a group child. Mark it in
+        // the fact, never in the key: a standalone's group key equals its own SBN key and is
+        // left untouched.
+        val groupKey = if (rawGroupKey != null && rawGroupKey != key &&
+            (pipelineGrouped == true || basePkgSummary) &&
+            !rawGroupKey.contains("g:") && !rawGroupKey.contains("c:")
+        ) "$rawGroupKey|g:" else rawGroupKey
+        // A child HUD can arrive before its summary row is rendered/registered. Two rows that
+        // share the app group are enough for the freshness rule, so a five-minute-old sibling is
+        // not mistaken for a standalone and promoted over the fresh one. Frozen on legacy builds.
+        val groupPeer = rememberGroupPeer(pkg, groupKey, key)
+        val pkgSummary = basePkgSummary || groupPeer
         val notification = callAny(caps.sbnNotification, sbn)
         val postTime = callLong(caps.sbnPostTime, sbn)
         val whenRaw = notification?.let { longField(notificationWhen, it, "Notification.when") } ?: 0L
@@ -300,8 +365,8 @@ class SystemUiAdapter(
             hasUserChangedExpansion = boolField(caps.fHasUserChangedExpansion, row, "mHasUserChangedExpansion"),
             userExpanded = boolField(caps.fUserExpanded, row, "mUserExpanded"),
             groupExpanded = callBool(caps.isGroupExpanded, row),
-            pipelineGrouped = pipelineGroupedOf(entry),
-            pkgHasLiveSummary = pkgHasLiveSummary(pkg),
+            pipelineGrouped = pipelineGrouped,
+            pkgHasLiveSummary = pkgSummary,
             whenMillis = whenMillis,
             postTime = postTime,
             expandedWhenPinned = boolField(caps.fExpandedWhenPinned, row, "mExpandedWhenPinned"),
@@ -325,25 +390,130 @@ class SystemUiAdapter(
     }
 
     override fun summaryKeyOf(key: String): String? {
-        val entry = entryFor(key) ?: rowFor(key)?.let { entryOf(it) } ?: return null
-        val parent = callAny(caps.getParent, entry) ?: return null
-        if (caps.groupEntryClass?.isInstance(parent) != true) return null
-        val summary = callAny(caps.getGroupSummary, parent)
-            ?: caps.fGroupSummary?.let { fieldValue(it, parent, "GroupEntry.mSummary") }
+        val row = rowFor(key)
+        val identity = row?.let { identityOfRow(it) }
+            ?: entryFor(key)?.let { identityOfEntry(it) }
             ?: return null
-        return callString(caps.entryGetKey, summary)
+        val parent = parentOfIdentity(identity)
+        if (parent != null && caps.groupEntryClass?.isInstance(parent) == true) {
+            val summary = callAny(caps.getGroupSummary, parent)
+                ?: caps.fGroupSummary?.let { fieldValue(it, parent, "GroupEntry.mSummary") }
+            if (summary != null) return keyOfAny(summary)
+        }
+        val parentRow = parentRowOf(identity)
+        if (parentRow != null && (callBool(caps.isSummaryWithChildren, parentRow) ||
+                rowIsSummary(parentRow))
+        ) return keyOfAny(parentRow)
+        return null
     }
 
     override fun wallNow(): Long = System.currentTimeMillis()
 
     override fun uptimeNow(): Long = SystemClock.uptimeMillis()
 
+    // ── one entry-identity primitive ─────────────────────────────────────────
+
+    /**
+     * Resolves the row's identity carriers from whichever shape the process has:
+     * `getEntry()/getEntryLegacy()` (Oplus/A15), `getEntryAdapter()` or `mEntryAdapter` →
+     * `EntryAdapter.getEntry()` (A16/17), then the raw `NotificationEntry.row` field.
+     */
+    private fun identityOfRow(row: Any): Identity {
+        val direct = caps.entryGet?.let { callAny(it, row) }
+        val adapter = caps.entryGetAdapter?.let { callAny(it, row) }
+            ?: caps.fEntryAdapter?.let { fieldValue(it, row, "mEntryAdapter") }
+        val entry = direct
+            ?: adapter?.let { callAny(caps.adapterGetEntry, it) }
+            ?: caps.fRowEntry?.let { fieldValue(it, row, "mEntry") }
+        return Identity(entry, adapter, row)
+    }
+
+    /** Accepts either a NotificationEntry or an EntryAdapter (the A16/17 HUD/presenter arg). */
+    private fun identityOfEntry(obj: Any): Identity {
+        val adapter = if (caps.entryAdapterClass?.isInstance(obj) == true) obj else null
+        val entry = if (adapter != null) callAny(caps.adapterGetEntry, adapter) else obj
+        val row = entry?.let { rowOfEntry(it) } ?: adapter?.let { rowOfEntry(it) }
+        return Identity(entry, adapter, row)
+    }
+
+    private fun keyOfIdentity(id: Identity): String? {
+        id.entry?.let { entry ->
+            callString(caps.entryGetKey, entry)?.let { return it }
+            caps.entryKeyField?.let { fieldValue(it, entry, "PipelineEntry.key") as? String }
+                ?.let { return it }
+        }
+        id.adapter?.let { adapter -> callString(caps.adapterGetKey, adapter)?.let { return it } }
+        return null
+    }
+
+    private fun sbnOfIdentity(id: Identity): Any? {
+        id.entry?.let { entry ->
+            callAny(caps.entryGetSbn, entry)?.let { return it }
+            caps.entrySbnField?.let { fieldValue(it, entry, "NotificationEntry.mSbn") }
+                ?.let { return it }
+        }
+        id.adapter?.let { adapter -> callAny(caps.adapterGetSbn, adapter)?.let { return it } }
+        return null
+    }
+
+    /** The row's group parent during the HUD re-parent window (A16/17 only). */
+    private fun parentRowOf(id: Identity): Any? {
+        if (!caps.identityV2) return null
+        val row = id.row ?: return null
+        caps.fNotificationParent?.let { fieldValue(it, row, "mNotificationParent") }?.let { return it }
+        return caps.fGroupParentWhenDismissed?.let {
+            fieldValue(it, row, "mGroupParentWhenDismissed")
+        }
+    }
+
+    private fun parentRowIsSummary(id: Identity): Boolean {
+        val parent = parentRowOf(id) ?: return false
+        return callBool(caps.isSummaryWithChildren, parent) || rowIsSummary(parent)
+    }
+
+    private fun rowOfEntry(entry: Any): Any? {
+        callAny(caps.entryGetRow, entry)?.let { return it }
+        caps.entryRowField?.let { fieldValue(it, entry, "NotificationEntry.row") }?.let { return it }
+        if (caps.entryAdapterClass?.isInstance(entry) == true) {
+            return callAny(caps.adapterGetRow, entry)
+        }
+        return null
+    }
+
+    private fun keyOfAny(obj: Any?): String? {
+        obj ?: return null
+        val isRow = caps.rowClass?.isInstance(obj) == true
+        val isIdentity = caps.entryAdapterClass?.isInstance(obj) == true ||
+            caps.notificationEntryClass?.isInstance(obj) == true
+        return when {
+            isIdentity -> keyOfIdentity(identityOfEntry(obj))
+            isRow -> keyOfIdentity(identityOfRow(obj))
+            else -> keyOfIdentity(identityOfEntry(obj)) ?: keyOfIdentity(identityOfRow(obj))
+        }
+    }
+
+    /**
+     * Parent lookup is frozen on the legacy builds: OOS16 keeps its old (absent) `getParent`
+     * result. Only the A16/17 identity migration uses the adapter/attach-state shape.
+     */
+    private fun parentOfIdentity(id: Identity): Any? {
+        caps.getParent?.let { callAny(it, id.entry) }?.let { return it }
+        if (!caps.identityV2) return null
+        id.adapter?.let { callAny(caps.adapterGetParent, it) }?.let { return it }
+        id.entry?.let { entry ->
+            caps.fAttachState?.let { fieldValue(it, entry, "PipelineEntry.attachState") }
+                ?.let { state -> caps.fAttachParent?.let { fieldValue(it, state, "attachState.parent") } }
+                ?.let { return it }
+        }
+        return null
+    }
+
     // ── pipeline helpers ─────────────────────────────────────────────────────
 
-    private fun pipelineGroupedOf(entry: Any): Boolean? {
-        val getParent = caps.getParent ?: return null
+    private fun pipelineGroupedOf(id: Identity): Boolean? {
+        if (parentRowIsSummary(id)) return true
         val groupEntry = caps.groupEntryClass ?: return null
-        val parent = callAny(getParent, entry) ?: return null
+        val parent = parentOfIdentity(id) ?: return null
         if (!groupEntry.isInstance(parent)) return null
         // Read `ROOT_ENTRY` only after the process context exists. The handle is presence-only
         // until then, and `resolve()` caches a null (UNAVAILABLE) rather than throwing.
@@ -354,12 +524,22 @@ class SystemUiAdapter(
         return if (summary != null) true else null
     }
 
+    private fun rememberGroupPeer(pkg: String?, groupKey: String?, key: String): Boolean {
+        if (!caps.identityV2 || pkg == null || groupKey == null || groupKey == key) return false
+        if (!groupKey.contains("g:") && !groupKey.contains("c:")) return false
+        val set = groupMembers.computeIfAbsent("$pkg|$groupKey") { ConcurrentHashMap.newKeySet() }
+        set.add(key)
+        return set.size > 1
+    }
+
     private fun pkgHasLiveSummary(pkg: String?): Boolean {
         if (pkg == null) return false
         val set = summaryKeys.computeIfAbsent(pkg) { ConcurrentHashMap.newKeySet() }
         // One back-fill for rows registered before their summary: a summary that arrives later
         // calls noteSummary itself, so this scan is not repeated on every single-row snapshot.
-        if (summaryScanned.add(pkg)) {
+        // Rescan while no summary is known on the A16/17 identity migration only: a child can be
+        // snapshotted before its summary attaches. Legacy builds keep the original one-shot scan.
+        if (summaryScanned.add(pkg) || (caps.identityV2 && set.isEmpty())) {
             for ((key, ref) in rows) {
                 val row = ref.get() ?: continue
                 if (rowPackage(row) == pkg && rowIsSummary(row)) set.add(key)
@@ -387,16 +567,14 @@ class SystemUiAdapter(
     }
 
     private fun rowIsSummary(row: Any): Boolean {
-        val entry = entryOf(row) ?: return false
-        val sbn = sbnOf(entry) ?: return false
+        val sbn = sbnOfIdentity(identityOfRow(row)) ?: return false
         val notification = callAny(caps.sbnNotification, sbn) ?: return false
         val flags = intField(notificationFlags, notification, "Notification.flags")
         return (flags and Notification.FLAG_GROUP_SUMMARY) != 0
     }
 
     private fun rowPackage(row: Any): String? {
-        val entry = entryOf(row) ?: return null
-        val sbn = sbnOf(entry) ?: return null
+        val sbn = sbnOfIdentity(identityOfRow(row)) ?: return null
         return callString(caps.sbnPackage, sbn)
     }
 
@@ -443,7 +621,8 @@ class SystemUiAdapter(
     ) {
         for (write in writes) {
             val row = rowForKey(write.key)
-            val outcome = when (write.surface) {
+            val outcome = EngineWriteScope.suppress {
+                when (write.surface) {
                 CoreSurface.HUD -> when (write.property) {
                     "arrowExpand" -> if (row != null) {
                         expandPinned(row, write.key, toggle = false)
@@ -503,6 +682,7 @@ class SystemUiAdapter(
                 CoreSurface.STATE -> {
                     NotifLog.d { "state key=${write.key} property=${write.property} value=${write.value}" }
                     WriteOutcome.applied()
+                }
                 }
             }
             record(write, outcome)
@@ -615,8 +795,36 @@ class SystemUiAdapter(
                     false
                 }
                 if (clicked) {
-                    logHudPrimitive(key, toggle, before, "arrow")
-                    return WriteOutcome.applied("arrow")
+                    // AOSP 16/17 may resolve the arrow listener but keep
+                    // `mEnableNonGroupedNotificationExpand` off; the click is then a no-op and
+                    // the banner stays one line. Verify the row's own pinned field before
+                    // reporting the write as applied.
+                    val afterArrow = snapshot(row)?.expandedWhenPinned == true
+                    val enableNonGrouped = runCatching {
+                        row.javaClass.getField("mEnableNonGroupedNotificationExpand")
+                            .getBoolean(row)
+                    }.getOrNull()
+                    val enablePinnedHun = runCatching {
+                        row.javaClass.getField("mEnablePinnedHunExpansion").getBoolean(row)
+                    }.getOrNull()
+                    NotifLog.d {
+                        "hud arrow config key=$key enableNonGrouped=$enableNonGrouped " +
+                            "pinnedHun=$enablePinnedHun after=$afterArrow"
+                    }
+                    if (afterArrow) {
+                        logHudPrimitive(key, toggle, before, "arrow")
+                        return WriteOutcome.applied("arrow")
+                    }
+                    fallbackKey = key
+                    if (expandPinnedState(row, key, before)) {
+                        NotifLog.i(
+                            "hud expand pinned key=$key age=0 primitive=layout " +
+                                "reason=arrow-noop"
+                        )
+                        return WriteOutcome.applied("pinned-state")
+                    }
+                    NotifLog.d { "hud arrow no-op key=$key reason=no-layout-write" }
+                    return WriteOutcome.skipped("arrow-noop")
                 }
             } else {
                 NotifLog.d { "hud arrow listener unusable key=$key — trying view id" }
@@ -626,8 +834,18 @@ class SystemUiAdapter(
             if (button != null) {
                 try {
                     HudWriteScope.suppressPresenter { button.performClick() }
-                    logHudPrimitive(key, toggle, before, "viewid")
-                    return WriteOutcome.applied("viewid")
+                    if (snapshot(row)?.expandedWhenPinned == true) {
+                        logHudPrimitive(key, toggle, before, "viewid")
+                        return WriteOutcome.applied("viewid")
+                    }
+                    fallbackKey = key
+                    if (expandPinnedState(row, key, before)) {
+                        NotifLog.i(
+                            "hud expand pinned key=$key age=0 primitive=layout " +
+                                "reason=viewid-noop"
+                        )
+                        return WriteOutcome.applied("pinned-state")
+                    }
                 } catch (t: Throwable) {
                     NotifLog.e("hud view-id arrow click failed key=$key: $t")
                 }
@@ -671,7 +889,9 @@ class SystemUiAdapter(
             NotifLog.d { "hud pinned-state skipped key=$key reason=mExpandedWhenPinned missing" }
             return false
         }
-        val notify = caps.notifyHeightChanged ?: run {
+        val notify = caps.notifyHeightChanged
+        val notifyReason = caps.notifyHeightChangedReason
+        if (notify == null && notifyReason == null) {
             NotifLog.d { "hud pinned-state skipped key=$key reason=notifyHeightChanged missing" }
             return false
         }
@@ -700,7 +920,10 @@ class SystemUiAdapter(
         }
 
         try {
-            notify.invoke(row, true)
+            when {
+                notify != null -> notify.invoke(row, true)
+                else -> notifyReason?.invoke(row, "AutoExpand", true)
+            }
         } catch (t: Throwable) {
             NotifLog.e("hud pinned-state notifyHeightChanged failed key=$key: $t")
             return false
@@ -770,13 +993,22 @@ class SystemUiAdapter(
     }
 
     private fun setSystemExpanded(row: Any?, value: Boolean, key: String): WriteOutcome {
-        val method = caps.setSystemExpanded ?: run {
-            NotifLog.d { "shade isSystemExpanded skipped key=$key reason=setter missing" }
-            return WriteOutcome.skipped("setter-missing")
-        }
         if (row == null) {
             NotifLog.d { "shade isSystemExpanded skipped key=$key reason=no-row" }
             return WriteOutcome.skipped("no-row")
+        }
+        val method = caps.setSystemExpanded
+        if (method == null) {
+            // A16/17 removed `setSystemExpanded`; `setUserExpanded` is the remaining expansion
+            // write (Pixel 16 ExpandableNotificationRow.java:2776). The core decision is
+            // unchanged; only the adapter maps the same intent onto the present shape.
+            val fallback = setUserExpanded(row, value, true, key)
+            if (fallback.status == WriteStatus.APPLIED) {
+                NotifLog.d { "shade isSystemExpanded=$value key=$key primitive=user-expanded" }
+                return WriteOutcome.applied("user-expanded")
+            }
+            NotifLog.d { "shade isSystemExpanded skipped key=$key reason=setter missing" }
+            return fallback
         }
         return try {
             method.invoke(row, value)
@@ -864,20 +1096,32 @@ class SystemUiAdapter(
             NotifLog.d { "group write skipped key=$key reason=no-row" }
             return WriteOutcome.skipped("no-row")
         }
-        val entry = entryOf(row)
+        val identity = identityOfRow(row)
         val manager = caps.fGroupExpansionManager?.let { fieldValue(it, row, "mGroupExpansionManager") }
-        val method = caps.setGroupExpanded
-        if (entry == null || manager == null || method == null) {
+        // Legacy first: OOS16 keeps `(NotificationEntry, boolean)`. Only the A16/17 migration
+        // (legacy method absent) calls `(EntryAdapter, boolean)` (lhasa :125).
+        val legacy = caps.setGroupExpanded
+        val adapterMethod = caps.setGroupExpandedAdapter
+        val target = when {
+            legacy != null -> identity.entry
+            adapterMethod != null -> identity.adapter
+            else -> null
+        }
+        val method = if (legacy != null) legacy else adapterMethod
+        if (manager == null || method == null || target == null) {
             NotifLog.d {
-                "group setter fallback key=$key reason=entry=${entry != null} " +
+                "group setter fallback key=$key reason=target=${target != null} " +
                     "manager=${manager != null} method=${method != null} allowChildren=true"
             }
             return fallbackGroupExpanded(row, expanded, key)
         }
         val wasExpanded = callBool(caps.isGroupExpanded, row)
         try {
-            method.invoke(manager, entry, expanded)
-            NotifLog.d { "group setter key=$key expanded=$expanded" }
+            method.invoke(manager, target, expanded)
+            NotifLog.d {
+                "group setter key=$key expanded=$expanded primitive=" +
+                    (if (legacy != null) "entry" else "adapter")
+            }
         } catch (t: Throwable) {
             NotifLog.e("group setter failed key=$key: $t")
             return fallbackGroupExpanded(row, expanded, key)
@@ -924,7 +1168,51 @@ class SystemUiAdapter(
         installGroupSessionReset(engine)
         installShadeOpenSession(engine)
         installCancel(engine)
-        if (!caps.arrowCapable) installHudLayoutFallback(engine)
+        installChildAdd(engine)
+        // Always install: the hooks only act while `fallbackKey` names the forced row. On A17
+        // the arrow listener resolves but the row's config can make the click a no-op, so the
+        // "arrowCapable" presence test is not enough.
+        installHudLayoutFallback(engine)
+    }
+
+    /**
+     * A16/17 dropped `NotificationChildrenContainer.addNotification`; children are added through
+     * `ExpandableNotificationRow.addChildNotification(row, int)` on the summary. Registering the
+     * summary here is what makes `pkgHasLiveSummary` true before the first shade render, so a
+     * stale group child is not misread as a standalone HUD.
+     */
+    private fun installChildAdd(engine: ExpandEngine) {
+        val method = caps.addChildNotification ?: return
+        val hook = object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) {
+                SafeHooks.run(
+                    "SystemUiAdapter.addChildNotification", "after",
+                    enabled = { EngineGate.ready },
+                ) {
+                    val summary = param.thisObject ?: return@run
+                    val summaryKey = register(summary) ?: return@run
+                    (param.args.getOrNull(0) as? Any)?.let { child ->
+                        register(child)
+                    }
+                    NotifLog.d { "group child added summary=$summaryKey" }
+                    // The summary's own onAttachedToWindow fires before its children are added,
+                    // so the first cold trigger sees `groupnotready`. Feed the completed group
+                    // back once; the core's pending-new-content flag decides whether to open.
+                    val result = engine.handle(
+                        io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent.Attach(summaryKey)
+                    )
+                    execute(result.writes)
+                    NotifLog.d {
+                        "group child attach retry summary=$summaryKey decision=${result.decision}"
+                    }
+                }
+            }
+        }
+        val bound = if (SafeHooks.hookMethod(
+                "SystemUiAdapter.addChildNotification", method, hook,
+            ) != null
+        ) 1 else 0
+        NotifLog.i("notif child-add hook bound=$bound")
     }
 
     /**
@@ -932,7 +1220,11 @@ class SystemUiAdapter(
      * Without this the auto-expand arrow makes the HUD sticky by cancelling its auto-removal.
      */
     private fun installPresenterSuppression() {
-        val method = caps.onExpandClicked ?: run {
+        // OOS16: (NotificationEntry, boolean). A16/17: (row, EntryAdapter, boolean)
+        // (lhasa StatusBarNotificationPresenter.java:68). Keep the legacy shape first so the
+        // owner build is byte-identical; the new shape is used only when the old one is absent.
+        val method = caps.onExpandClicked ?: caps.onExpandClicked3
+        if (method == null) {
             presenterSuppression = false
             NotifLog.i("hud write suppression off: presenter.onExpandClicked missing")
             return
@@ -944,8 +1236,7 @@ class SystemUiAdapter(
                 ) {
                     if (!HudWriteScope.isSuppressed()) return@run
                     param.result = null
-                    val entry = param.args.getOrNull(0)
-                    val key = entry?.let { callString(caps.entryGetKey, it) } ?: "unknown"
+                    val key = keyOfAny(param.args.getOrNull(0)) ?: "unknown"
                     NotifLog.d { "hud write suppressed presenter.onExpandClicked key=$key" }
                 }
             }
@@ -953,15 +1244,22 @@ class SystemUiAdapter(
         presenterSuppression =
             SafeHooks.hookMethod("SystemUiAdapter.onExpandClicked", method, hook) != null
         if (presenterSuppression) {
-            NotifLog.i("hud write suppression on: presenter.onExpandClicked")
+            NotifLog.i(
+                "hud write suppression on: presenter.onExpandClicked " +
+                    "args=${method.parameterTypes.size}"
+            )
         } else {
             NotifLog.i("hud write suppression off: presenter.onExpandClicked hook failed")
         }
     }
 
     private fun installEntryHooks(engine: ExpandEngine) {
-        val cls = caps.headsUpManagerClass ?: run {
-            NotifLog.i("notif entry hooks: HeadsUpManagerImpl missing — HUD entry gate off")
+        if (caps.showNotification == null && caps.showNotification1 == null &&
+            caps.onEntryAdded == null
+        ) {
+            NotifLog.i(
+                "notif entry hooks: no HUD entry method (HeadsUpManagerImpl/BaseHeadsUpManager)"
+            )
             return
         }
         val hook = object : XC_MethodHook() {
@@ -969,41 +1267,88 @@ class SystemUiAdapter(
                 SafeHooks.run(
                     "SystemUiAdapter.showNotification", "before", enabled = { EngineGate.ready },
                 ) {
-                    if (param.args.size < 2 || param.args[1] !is Boolean) return
+                    // OOS16/A16: showNotification(NotificationEntry, boolean). A15:
+                    // BaseHeadsUpManager.showNotification(NotificationEntry) 1-arg.
+                    val legacy2 = param.args.size >= 2 && param.args[1] is Boolean
+                    val base1 = param.args.size == 1 && param.args[0] !is Boolean
+                    if (!legacy2 && !base1) return
                     val entry = param.args[0] ?: return
                     offer(param, engine, entry, create = false)
                 }
             }
         }
-        val bound = SafeHooks.hookAllMethods("SystemUiAdapter.showNotification", cls, "showNotification", hook)
-        val fallback = if (bound == 0) installOnEntryAdded(engine) else 0
-        NotifLog.i("notif entry hooks showNotification=$bound onEntryAdded=$fallback")
+        var bound = 0
+        caps.showNotification?.let { if (SafeHooks.hookMethod(
+                "SystemUiAdapter.showNotification", it, hook) != null) bound += 1 }
+        caps.showNotification1?.let { if (SafeHooks.hookMethod(
+                "SystemUiAdapter.showNotification1", it, hook) != null) bound += 1 }
+        val needFallback = bound == 0 || caps.setPinnedStatus == null
+        val fallback = if (needFallback) installOnEntryAdded(engine, offer = bound == 0) else 0
+        NotifLog.i(
+            "notif entry hooks showNotification=$bound " +
+                "(legacy2=${caps.showNotification != null} base1=${caps.showNotification1 != null}) " +
+                "onEntryAdded=$fallback pinFromEntryAdded=${caps.setPinnedStatus == null}"
+        )
     }
 
-    private fun installOnEntryAdded(engine: ExpandEngine): Int {
+    private fun installOnEntryAdded(engine: ExpandEngine, offer: Boolean): Int {
         val method = caps.onEntryAdded ?: run {
             NotifLog.i("notif entry fallback: onEntryAdded missing")
             return 0
         }
+        val pinFromEntryAdded = caps.setPinnedStatus == null
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
+                if (!offer) return
                 SafeHooks.run(
                     "SystemUiAdapter.onEntryAdded", "before", enabled = { EngineGate.ready },
                 ) {
                     val headsUpEntry = param.args.getOrNull(0) ?: return
-                    val entry = try {
-                        XposedHelpers.getObjectField(headsUpEntry, "mEntry")
-                    } catch (t: Throwable) {
-                        NotifLog.d { "hud onEntryAdded: mEntry unavailable: ${t.javaClass.simpleName}" }
-                        null
-                    } ?: return
+                    val entry = headsUpEntryEntry(headsUpEntry) ?: return
                     offer(param, engine, entry, create = true)
+                }
+            }
+
+            override fun afterHookedMethod(param: MethodHookParam) {
+                if (!pinFromEntryAdded) return
+                SafeHooks.run(
+                    "SystemUiAdapter.onEntryAdded", "after", enabled = { EngineGate.ready },
+                ) {
+                    // One UI 8.5 has only the row's `mPinnedStatus` field, no setPinnedStatus
+                    // method. `onEntryAdded(HeadsUpEntry, PinnedStatus)` is the only synchronous
+                    // pin callback (b7s HeadsUpManagerImpl.java:663, lhasa :603).
+                    val status = param.args.getOrNull(1) ?: return@run
+                    if (!isPinnedStatus(status)) return@run
+                    val headsUpEntry = param.args.getOrNull(0) ?: return@run
+                    val entry = headsUpEntryEntry(headsUpEntry) ?: return@run
+                    val key = registerEntry(entry) ?: return@run
+                    val result = engine.handle(
+                        io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent.Pinned(key, true)
+                    )
+                    execute(result.writes)
+                    DiagRecorder.decision(
+                        "onEntryAdded", result.decision.name, result.reason, key,
+                        SystemClock.uptimeMillis(),
+                    )
+                    NotifLog.d {
+                        "hud pinned from onEntryAdded key=$key decision=${result.decision}"
+                    }
                 }
             }
         }
         if (SafeHooks.hookMethod("SystemUiAdapter.onEntryAdded", method, hook) == null) return 0
-        NotifLog.i("notif entry fallback installed ${method.declaringClass.simpleName}.${method.name}")
+        NotifLog.i(
+            "notif entry fallback installed ${method.declaringClass.simpleName}.${method.name} " +
+                "pinFromEntryAdded=$pinFromEntryAdded"
+        )
         return 1
+    }
+
+    private fun headsUpEntryEntry(headsUpEntry: Any): Any? = try {
+        XposedHelpers.getObjectField(headsUpEntry, "mEntry")
+    } catch (t: Throwable) {
+        NotifLog.d { "hud onEntryAdded: mEntry unavailable: ${t.javaClass.simpleName}" }
+        null
     }
 
     /**
@@ -1016,7 +1361,13 @@ class SystemUiAdapter(
         entry: Any,
         create: Boolean,
     ) {
-        val key = registerEntry(entry) ?: callString(caps.entryGetKey, entry) ?: return
+        val key = registerEntry(entry) ?: keyOfAny(entry) ?: return
+        val facts = rowFor(key)?.let { snapshot(it) }
+        NotifLog.d {
+            "hud entry facts key=$key grp=${facts?.groupKey} child=${facts?.isChildInGroup} " +
+                "pipe=${facts?.pipelineGrouped} liveSummary=${facts?.pkgHasLiveSummary} " +
+                "summary=${facts?.isGroupSummary}"
+        }
         val result = engine.handle(io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent.HudOffer(key))
         when (result.decision) {
             io.github.kvmy666.autoexpand.hook.notif.core.CoreDecision.VETO -> {
@@ -1079,8 +1430,10 @@ class SystemUiAdapter(
             NotifLog.i("group memory off: arrow onClick not declared on ${listener?.simpleName ?: "missing"}")
         }
 
-        val method = caps.setGroupExpanded ?: run {
-            NotifLog.i("group memory off: setGroupExpanded missing")
+        // Legacy (NotificationEntry) first; A16/17 uses the EntryAdapter signature.
+        val method = caps.setGroupExpanded ?: caps.setGroupExpandedAdapter
+        if (method == null) {
+            NotifLog.i("group memory off: setGroupExpanded missing (both signatures)")
             return
         }
         val hook = object : XC_MethodHook() {
@@ -1089,9 +1442,9 @@ class SystemUiAdapter(
                     "SystemUiAdapter.setGroupExpanded", "before", enabled = { EngineGate.ready },
                 ) {
                     if (!ArrowIntent.active()) return
-                    val entry = param.args.getOrNull(0) ?: return
+                    val identity = param.args.getOrNull(0) ?: return
                     val expanded = param.args.getOrNull(1) == true
-                    val key = callString(caps.entryGetKey, entry) ?: return
+                    val key = keyOfAny(identity) ?: return
                     val result = engine.handle(
                         io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent.UserGroupToggle(key, expanded)
                     )
@@ -1101,7 +1454,10 @@ class SystemUiAdapter(
             }
         }
         if (SafeHooks.hookMethod("SystemUiAdapter.setGroupExpanded", method, hook) != null) {
-            NotifLog.i("notif group hook installed arrow=$arrowBound setGroupExpanded=1")
+            NotifLog.i(
+                "notif group hook installed arrow=$arrowBound setGroupExpanded=1 " +
+                    "args=${method.parameterTypes.size}"
+            )
         }
     }
 
@@ -1168,8 +1524,10 @@ class SystemUiAdapter(
     }
 
     private fun installCancel(engine: ExpandEngine) {
-        val method = caps.removeNotification ?: run {
-            NotifLog.i("notif cancel hook: removeNotification(String,boolean,String) missing")
+        // OOS16 (String,boolean,String); A16/17 (String,String,boolean) (lhasa :759).
+        val method = caps.removeNotification ?: caps.removeNotificationAlt
+        if (method == null) {
+            NotifLog.i("notif cancel hook: removeNotification missing (both signatures)")
             return
         }
         val hook = object : XC_MethodHook() {
@@ -1251,10 +1609,6 @@ class SystemUiAdapter(
     }
 
     // ── safe reflection ──────────────────────────────────────────────────────
-
-    private fun entryOf(row: Any): Any? = callAny(caps.entryGet, row)
-
-    private fun sbnOf(entry: Any): Any? = callAny(caps.entryGetSbn, entry)
 
     private fun fieldValue(field: Field, target: Any, label: String): Any? = try {
         field.get(target)

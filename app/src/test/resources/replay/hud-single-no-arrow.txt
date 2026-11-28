@@ -1,10 +1,10 @@
 # fixture=hud-single-no-arrow
 # source=.pm/device/R4B-smoke-072439 caps table, arrowField absent (sanitized: package + id only)
 # scenario=hud-single
-# expect=FAIL
+# expect=SKIPPED
 # keys=0|io.github.kvmy666.autoexpand|2000|null|10000
 # primary=0|io.github.kvmy666.autoexpand|2000|null|10000
-# contains=arrowField=MISSING
+# contains=arrowField
 [dump-after]
 schema=ae-diag/1
 generated=1795830001000

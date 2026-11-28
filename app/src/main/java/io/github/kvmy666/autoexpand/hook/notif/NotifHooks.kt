@@ -12,6 +12,7 @@ import io.github.kvmy666.autoexpand.hook.notif.core.CoreSurface
 import io.github.kvmy666.autoexpand.hook.notif.core.ExpandEngine
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagProbe
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagRecorder
+import io.github.kvmy666.autoexpand.hook.notif.systemui.EngineWriteScope
 import io.github.kvmy666.autoexpand.hook.notif.systemui.SystemUiAdapter
 
 /**
@@ -167,6 +168,24 @@ class NotifHooks(private val prefs: PrefsBridge) {
     }
 
     private fun installHeadsUp(cls: Class<*>, core: ExpandEngine) {
+        // OOS16/A17-vendor keep `ExpandableNotificationRow.setHeadsUp(boolean)`. AOSP 16/17 and
+        // One UI 8.5 moved it to `NotificationEntry.setHeadsUp(boolean)` (b7s
+        // NotificationEntry.java:379); the old name-based hook bound 0 there.
+        val rowMethod = adapter.caps.setHeadsUp
+        val entryMethod = adapter.caps.entrySetHeadsUp
+        val method = rowMethod ?: entryMethod
+        if (method == null) {
+            NotifLog.i("notif headsup hook bound=0 (no setHeadsUp on row or entry)")
+            return
+        }
+        val fromEntry = rowMethod == null
+
+        fun keyAndRow(obj: Any): Pair<String, Any?>? {
+            val key = (if (fromEntry) adapter.registerEntry(obj) else adapter.register(obj))
+                ?: return null
+            return key to adapter.rowFor(key)
+        }
+
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 SafeHooks.run(
@@ -178,8 +197,8 @@ class NotifHooks(private val prefs: PrefsBridge) {
                     // so this is a no-op there.
                     if (param.args.getOrNull(0) != false) return
                     if (pinnedStatusHooked) return
-                    val row = param.thisObject ?: return
-                    val key = adapter.register(row) ?: return
+                    val obj = param.thisObject ?: return
+                    val (key, _) = keyAndRow(obj) ?: return
                     val result = core.handle(CoreEvent.Pinned(key, false))
                     adapter.execute(result.writes)
                     logOutcome("pinned(false,fallback)", result)
@@ -191,15 +210,17 @@ class NotifHooks(private val prefs: PrefsBridge) {
                     "NotifHooks.setHeadsUp", "after", enabled = { EngineGate.ready },
                 ) {
                     val up = param.args.getOrNull(0) == true
-                    val row = param.thisObject ?: return
-                    val key = adapter.register(row) ?: return
+                    val obj = param.thisObject ?: return
+                    val (key, row) = keyAndRow(obj) ?: return
                     val result = core.handle(CoreEvent.HeadsUp(key, up))
                     adapter.execute(result.writes)
                     logOutcome("headsup($up)", result)
 
                     // A ROM without setPinnedStatus still pins the row; this is the only
                     // synchronous point where the core can see that and write the arrow.
-                    if (up && !pinnedStatusHooked && adapter.snapshot(row)?.isPinned == true) {
+                    if (up && !pinnedStatusHooked && row != null &&
+                        adapter.snapshot(row)?.isPinned == true
+                    ) {
                         val pinned = core.handle(CoreEvent.Pinned(key, true))
                         adapter.execute(pinned.writes)
                         logOutcome("pinned(true,fallback)", pinned)
@@ -207,8 +228,11 @@ class NotifHooks(private val prefs: PrefsBridge) {
                 }
             }
         }
-        val bound = SafeHooks.hookAllMethods("NotifHooks.setHeadsUp", cls, "setHeadsUp", hook)
-        NotifLog.i("notif headsup hook bound=$bound")
+        val bound = if (SafeHooks.hookMethod("NotifHooks.setHeadsUp", method, hook) != null) 1 else 0
+        NotifLog.i(
+            "notif headsup hook bound=$bound " +
+                "(${method.declaringClass.simpleName}.${method.name})"
+        )
     }
 
     private fun installColdTriggers(cls: Class<*>, core: ExpandEngine) {
@@ -218,8 +242,14 @@ class NotifHooks(private val prefs: PrefsBridge) {
                     SafeHooks.run(
                         "NotifHooks.$name", "after", enabled = { EngineGate.ready },
                     ) {
-                        val row = param.thisObject ?: return
-                        val key = adapter.register(row) ?: return
+                        val obj = param.thisObject ?: return
+                        val contentUpdate = name == "onNotificationUpdated" &&
+                            adapter.caps.contentViewClass?.isInstance(obj) == true
+                        val key = if (contentUpdate) {
+                            adapter.registerEntry(param.args.getOrNull(0))
+                        } else {
+                            adapter.register(obj)
+                        } ?: return
                         if (name == "onNotificationUpdated") refreshPrefs()
                         val event = when (name) {
                             "onNotificationUpdated" -> CoreEvent.Update(key)
@@ -232,17 +262,86 @@ class NotifHooks(private val prefs: PrefsBridge) {
                     }
                 }
             }
-            val bound = SafeHooks.hookAllMethods("NotifHooks.$name", cls, name, hook)
-            NotifLog.i("notif trigger $name bound=$bound")
+            val resolved = if (name == "onNotificationUpdated") {
+                adapter.caps.onNotificationUpdated
+                    ?: adapter.caps.contentOnNotificationUpdated
+            } else null
+            if (name == "onNotificationUpdated" && resolved == null &&
+                adapter.caps.binderInflateViews != null
+            ) {
+                val binderBound = installBinderUpdate(core)
+                NotifLog.i(
+                    "notif trigger onNotificationUpdated bound=$binderBound " +
+                        "(NotificationRowBinderImpl.inflateViews)"
+                )
+                continue
+            }
+            val bound = if (resolved != null) {
+                if (SafeHooks.hookMethod("NotifHooks.$name", resolved, hook) != null) 1 else 0
+            } else {
+                SafeHooks.hookAllMethods("NotifHooks.$name", cls, name, hook)
+            }
+            NotifLog.i(
+                "notif trigger $name bound=$bound" +
+                    if (resolved != null) " (${resolved.declaringClass.simpleName})" else ""
+            )
         }
     }
 
+    /**
+     * A17's same-key re-post path: `NotificationRowBinderImpl.inflateViews(entry, …)` runs for
+     * both first inflation and rebinds. `NotificationEntry.rowExists()` is false on the first
+     * pass and true on the update, so only the update answers `CoreEvent.Update`.
+     */
+    private fun installBinderUpdate(core: ExpandEngine): Int {
+        val method = adapter.caps.binderInflateViews ?: return 0
+        val rowExists = adapter.caps.entryRowExists ?: return 0
+        val hook = object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                SafeHooks.run(
+                    "NotifHooks.onNotificationUpdated", "before", enabled = { EngineGate.ready },
+                ) {
+                    val entry = param.args.getOrNull(0) ?: return@run
+                    val exists = try {
+                        rowExists.invoke(entry) == true
+                    } catch (t: Throwable) {
+                        NotifLog.d {
+                            "notif update rowExists failed: ${t.javaClass.simpleName}"
+                        }
+                        false
+                    }
+                    if (!exists) return@run
+                    val key = adapter.registerEntry(entry) ?: return@run
+                    refreshPrefs()
+                    val result = core.handle(CoreEvent.Update(key))
+                    adapter.execute(result.writes)
+                    logOutcome("onNotificationUpdated", result)
+                }
+            }
+        }
+        return if (SafeHooks.hookMethod(
+                "NotifHooks.onNotificationUpdated", method, hook,
+            ) != null
+        ) 1 else 0
+    }
+
     private fun installShadeSystemExpanded(cls: Class<*>, core: ExpandEngine) {
+        // OOS16 has setSystemExpanded(boolean). AOSP 16/17 removed it and only keeps
+        // setUserExpanded(boolean, boolean) (Pixel 16 ExpandableNotificationRow.java:2776), so
+        // the old name-based hook bound 0 and shade rewrites never ran.
+        val system = adapter.caps.setSystemExpanded
+        val method = system ?: adapter.caps.setUserExpanded2 ?: adapter.caps.setUserExpanded1
+        if (method == null) {
+            NotifLog.i("notif shade hook bound=0 (no setSystemExpanded/setUserExpanded)")
+            return
+        }
+        val viaUser = system == null
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 SafeHooks.run(
                     "NotifHooks.setSystemExpanded", "before", enabled = { EngineGate.ready },
                 ) {
+                    if (EngineWriteScope.isSuppressed()) return
                     if (param.args.getOrNull(0) == true) return
                     val row = param.thisObject ?: return
                     val key = adapter.register(row) ?: return
@@ -267,6 +366,7 @@ class NotifHooks(private val prefs: PrefsBridge) {
                 SafeHooks.run(
                     "NotifHooks.setSystemExpanded", "after", enabled = { EngineGate.ready },
                 ) {
+                    if (EngineWriteScope.isSuppressed()) return
                     if (param.args.getOrNull(0) == true) return
                     val row = param.thisObject ?: return
                     val key = adapter.register(row) ?: return
@@ -278,8 +378,11 @@ class NotifHooks(private val prefs: PrefsBridge) {
                 }
             }
         }
-        val bound = SafeHooks.hookAllMethods("NotifHooks.setSystemExpanded", cls, "setSystemExpanded", hook)
-        NotifLog.i("notif shade hook bound=$bound")
+        val bound = if (SafeHooks.hookMethod("NotifHooks.setSystemExpanded", method, hook) != null) 1 else 0
+        NotifLog.i(
+            "notif shade hook bound=$bound " +
+                "(${method.declaringClass.simpleName}.${method.name} viaUser=$viaUser)"
+        )
     }
 
     private fun installIsExpanded(core: ExpandEngine) {

@@ -132,6 +132,7 @@ class VendorProbeTest {
                 "HUD entry: showNotification present (stale-sibling substitution); " +
                     "onEntryAdded also present as the missing-method fallback"
             c.showNotification != null -> "HUD entry: showNotification present"
+            c.showNotification1 != null -> "HUD entry: BaseHeadsUpManager.showNotification 1-arg (A15)"
             c.onEntryAdded != null -> "HUD entry: onEntryAdded only (showNotification absent)"
             else -> "HUD entry: OFF (neither showNotification nor onEntryAdded)"
         }
@@ -144,8 +145,9 @@ class VendorProbeTest {
                 "HUD expand: no arrow — height/visible-type fallback"
             else -> "HUD expand: OFF (no arrow and no height fallback)"
         }
-        out += if (c.onExpandClicked != null) {
-            "HUD auto-dismiss: presenter.onExpandClicked suppression installable"
+        out += if (c.onExpandClicked != null || c.onExpandClicked3 != null) {
+            "HUD auto-dismiss: presenter.onExpandClicked suppression installable " +
+                if (c.onExpandClicked == null) "(row,EntryAdapter,boolean)" else "(NotificationEntry,boolean)"
         } else {
             "HUD auto-dismiss: OFF (presenter.onExpandClicked missing)"
         }
@@ -153,6 +155,8 @@ class VendorProbeTest {
         out += when {
             c.setGroupExpanded != null && c.fGroupExpansionManager != null ->
                 "Group setter: GroupExpansionManagerImpl.setGroupExpanded"
+            c.setGroupExpandedAdapter != null && c.fGroupExpansionManager != null ->
+                "Group setter: setGroupExpanded(EntryAdapter,boolean)"
             c.setUserExpanded2 != null ->
                 "Group setter: setUserExpanded fallback (group manager/setter missing)"
             else -> "Group setter: OFF (no group write)"
@@ -192,7 +196,41 @@ class VendorProbeTest {
         } else {
             "Freshness/group key reads: partial (some SBN reads missing)"
         }
+        out += if (c.entryKeyAvailable && c.entrySbnAvailable) {
+            "Entry identity: key=" + (c.entryGetKey != null || c.entryKeyField != null) +
+                " sbn=" + (c.entryGetSbn != null || c.entrySbnField != null) +
+                " adapter=" + (c.entryGetAdapter != null || c.fEntryAdapter != null)
+        } else {
+            "Entry identity: OFF (entryKey=${c.entryKeyAvailable} entrySbn=${c.entrySbnAvailable})"
+        }
         out += "rootEntry=" + c.rootEntry.state.name + " (presence only; never read by this probe)"
+
+        val hudEntry = c.showNotification != null || c.showNotification1 != null ||
+            c.onEntryAdded != null
+        val hudExpand = c.arrowCapable ||
+            c.getIntrinsicHeight != null || c.getPinnedHeadsUpHeight != null
+        val hudDismiss = c.onExpandClicked != null || c.onExpandClicked3 != null
+        val groupWrite = c.setGroupExpanded != null || c.setGroupExpandedAdapter != null ||
+            c.setUserExpanded2 != null
+        val hudEntryFallback = c.showNotification == null && c.showNotification1 == null &&
+            c.onEntryAdded != null
+        val full = missing.isEmpty() && hudEntry && hudExpand && hudDismiss && groupWrite &&
+            c.shadeSetExpanded != null && c.collapseGroups != null && !hudEntryFallback
+        out += if (full) {
+            "ENGINE PATH: full"
+        } else {
+            val reasons = ArrayList<String>()
+            if (c.showNotification == null && c.showNotification1 == null && c.onEntryAdded != null) {
+                reasons += "hud-entry=onEntryAdded"
+            }
+            if (!hudEntry) reasons += "hud-entry=missing"
+            if (!hudExpand) reasons += "hud-expand=missing"
+            if (!hudDismiss) reasons += "hud-dismiss=missing"
+            if (!groupWrite) reasons += "group=missing"
+            if (c.shadeSetExpanded == null) reasons += "shade-open=missing"
+            if (c.collapseGroups == null) reasons += "shade-close=missing"
+            "ENGINE PATH: fallback (" + reasons.joinToString(",") + ")"
+        }
         return out
     }
 

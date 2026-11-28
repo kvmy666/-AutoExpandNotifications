@@ -160,6 +160,7 @@ dependencies {
     // JVM unit tests. Robolectric supplies a real SQLite for ClipboardDatabase; the
     // policy tests need none of it and run on plain JUnit.
     testImplementation(libs.junit)
+    testImplementation(libs.xposed.api)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(platform(libs.compose.bom))

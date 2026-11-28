@@ -140,11 +140,11 @@ Required at `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/systemui/
 | `expansionWrite` | yes | shade expansion writes |
 | `arrowField` | no | HUD arrow presence (`fExpandClickListener`) |
 | `arrowOnClick` | no | listener cast / `onClick(View)` invoke |
-| `setHeadsUp` | no | `CoreEvent.HeadsUp` |
+| `setHeadsUp` | no | `CoreEvent.HeadsUp`; row or `NotificationEntry` method |
 | `setPinnedStatus` | no | 0 ms pin event (`CoreEvent.Pinned`) |
 | `pinnedStatus` | no | `PinnedStatus.isPinned()` |
 | `expandedWhenPinnedField` | no | read/clear the pinned flag |
-| `notifyHeightChanged` | no | direct pinned-state fallback |
+| `notifyHeightChanged` | no | direct pinned-state fallback; 1- or 2-arg shape |
 | `expansionChangedListener` | no | fallback listener field |
 | `expansionListenerOnChanged` | no | fallback listener call |
 | `getIntrinsicHeight` | no | height fallback |
@@ -159,24 +159,24 @@ Required at `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/systemui/
 | `isGroupExpanded` | no | group state read |
 | `onExpansionChanged` | no | native group-open notification |
 | `groupExpansionManager` | no | manager field |
-| `setGroupExpanded` | no | group write |
+| `setGroupExpanded` | no | group write; `NotificationEntry` or `EntryAdapter` parameter |
 | `collapseGroups` | no | `CoreEvent.SessionEnd` |
-| `presenterOnExpandClicked` | no | presenter suppression |
-| `showNotification` | no | HUD entry gate |
-| `onEntryAdded` | no | HUD entry fallback |
+| `presenterOnExpandClicked` | no | presenter suppression; 2- or 3-arg shape |
+| `showNotification` | no | HUD entry gate; 1- or 2-arg shape |
+| `onEntryAdded` | no | HUD entry fallback + HUD pin when `setPinnedStatus` is absent |
 | `createHeadsUpEntry` | no | fallback entry creation |
-| `removeNotification` | no | `CoreEvent.Cancel` |
+| `removeNotification` | no | `CoreEvent.Cancel`; either parameter order |
 | `childrenContainer` | no | attached-child enumeration |
 | `addNotification` | no | capability fact only; no hook in the single engine |
-| `addChildNotification` | no | capability fact only; no hook in the single engine |
+| `addChildNotification` | no | A16/17 summary/child registration before the first shade render |
 | `messagingText` | no | max-lines feature target |
 | `setMaxDisplayedLines` | no | max-lines feature write |
 | `oplusTouchHelper` | no | swipe gesture tracker |
 | `activityStarter` | no | swipe launch block |
 | `groupEntrySummary` | no | parent→summary key |
-| `entryGetParent` | no | `pipelineGroupedOf` |
-| `entryKey` | no | row key |
-| `entrySbn` | no | `StatusBarNotification` |
+| `entryGetParent` | no | legacy `pipelineGroupedOf`; A16/17 uses `EntryAdapter.getParent`/attach-state |
+| `entryKey` | no | row key; entry method, `PipelineEntry.key`, or `EntryAdapter.getKey()` |
+| `entrySbn` | no | `StatusBarNotification`; entry method, `mSbn` field, or `EntryAdapter.getSbn()` |
 | `sbnKey` | no | key from SBN |
 | `sbnPackage` | no | package |
 | `sbnGroupKey` | no | raw group key |
@@ -191,6 +191,53 @@ framework `MessagingTextMessage`, not the SystemUI dex) and the `entryGetParent`
 (no declaration in the row dex; R4 §Capabilities) and `setMaxDisplayedLines` in the SystemUI dex
 (the framework `MessagingTextMessage` widget declares it). The absent pinned setter is deliberately
 not a piece; the pinned path writes `mExpandedWhenPinned` through the arrow instead.
+
+## 4.1 A16/17 EntryAdapter identity (ENG1)
+
+The 47 piece names above are unchanged. On AOSP 16/17 a piece is present when **any** of its
+documented shapes resolves; the legacy shape is always tried first, so OxygenOS 16 keeps its
+original member and its `caps` line is byte-identical.
+
+One identity primitive replaces the old direct `NotificationEntry.getKey()/getSbn()` reads
+(`SystemUiAdapter.kt:421` — `private fun identityOfRow(row: Any): Identity {`). It resolves, in
+order: `row.getEntry()/getEntryLegacy()`; `row.getEntryAdapter()` / `mEntryAdapter` →
+`EntryAdapter.getEntry()`; raw `NotificationEntry.mEntry` / `.row` fields. Key/SBN are read from
+the entry methods, then `PipelineEntry.key` / `NotificationEntry.mSbn`, then
+`EntryAdapter.getKey()/getSbn()` (`SystemUiAdapter.kt:439`, `:449`; `Capabilities.kt:237-247`).
+Tried signatures are data in the piece, never a brand branch (`Capabilities.kt:656-704`).
+
+The adapter also learned the A16/17 write shapes, again legacy-first:
+
+| intent | legacy (OOS 16) | A16/17 shape |
+|---|---|---|
+| group setter | `setGroupExpanded(NotificationEntry, boolean)` | `setGroupExpanded(EntryAdapter, boolean)` (`SystemUiAdapter.kt:1094`) |
+| presenter suppression | `onExpandClicked(NotificationEntry, boolean)` | `onExpandClicked(row, EntryAdapter, boolean)` (`:1222`) |
+| height refresh | `notifyHeightChanged(boolean)` | `notifyHeightChanged(String, boolean)` (`:887`) |
+| HUD entry | `showNotification(NotificationEntry, boolean)` | `showNotification(NotificationEntry)` on `BaseHeadsUpManager` (A15) or `onEntryAdded(HeadsUpEntry, PinnedStatus)` |
+| cancel | `removeNotification(String, boolean, String)` | `removeNotification(String, String, boolean)` |
+| heads-up | `ExpandableNotificationRow.setHeadsUp(boolean)` | `NotificationEntry.setHeadsUp(boolean)` |
+| update | row `onNotificationUpdated()` | `NotificationRowBinderImpl.inflateViews(entry, …)` + `NotificationEntry.rowExists()` |
+
+`installHeadsUp` binds the resolved method object, not a name
+(`NotifHooks.kt:170` — `private fun installHeadsUp(cls: Class<*>, core: ExpandEngine) {`), so AOSP 17's
+`NotificationEntry.setHeadsUp` gives `notif headsup hook bound=1`. The shade observer binds
+`setSystemExpanded` when present, otherwise `setUserExpanded(boolean, boolean)`, and ignores the
+adapter's own writes through `EngineWriteScope` (`NotifHooks.kt:328`; `SystemUiAdapter.kt:80`).
+The A17 update path has no row callback; `NotificationRowBinderImpl.inflateViews` is hooked and
+`rowExists()` distinguishes a rebind from first inflation (`NotifHooks.kt:296`).
+
+Two A16/17-only facts keep the HUD/group path honest without changing OOS 16:
+
+- If the arrow click is a no-op (`mEnableNonGroupedNotificationExpand` false), the adapter verifies
+  `mExpandedWhenPinned` and falls back to the pinned-state + `calculateVisibleType`/height path
+  (`SystemUiAdapter.kt:718`, `:1552`). `hud expand pinned ... primitive=layout` is the log.
+- A raw app group id without `g:`/`c:` is marked in the snapshot when the pipeline/live summary
+  proves grouping; a second same-group row before the summary renders is enough for the freshness
+  rule (`rememberGroupPeer`, `SystemUiAdapter.kt:527`). `addChildNotification` registers the summary
+  before the first shade render (`:1184`).
+
+Self-test capability gaps are now `SKIP capability missing: <name>`; they are not counted as engine
+failures (`SelfTestVerdict.kt`).
 
 Family is a diagnostic label, never a gate (`app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/systemui/Capabilities.kt:553-577`):
 Oplus when a `com.oplus.*` container/touch-helper/heads-up class exists; HyperOS when the group

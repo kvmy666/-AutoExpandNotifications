@@ -31,7 +31,7 @@ class SelfTestVerdictTest {
     }
 
     @Test
-    fun hudSingleNoArrowFailsWithCapabilityEvidence() {
+    fun hudSingleNoArrowSkipsWithTheMissingCapabilityName() {
         val before = TestFixtures.snapshot()
         val after = TestFixtures.snapshot(
             caps = TestFixtures.caps(arrow = false),
@@ -42,10 +42,34 @@ class SelfTestVerdictTest {
         )
         val result = judge(SelfTestId.HUD_SINGLE,
             TestFixtures.posted(TestFixtures.HUD_KEY), before, after)
-        assertEquals(SelfTestStatus.FAIL, result.status)
-        assertTrue(result.reason.contains("no-arrow"))
-        assertTrue(result.reason.contains("arrowField=MISSING"))
-        assertTrue(result.reason.contains("mExpandClickListener"))
+        assertEquals(SelfTestStatus.SKIPPED, result.status)
+        assertTrue(result.reason.contains("capability missing"))
+        assertTrue(result.reason.contains("arrowField"))
+    }
+
+    @Test
+    fun missingEntryIdentitySkipsInsteadOfTwelveFailures() {
+        val caps = TestFixtures.caps().map {
+            if (it.name == "entryKey") it.copy(present = false, resolved = null) else it
+        }
+        val after = TestFixtures.snapshot(caps = caps)
+        val result = judge(SelfTestId.HUD_SINGLE,
+            TestFixtures.posted(TestFixtures.HUD_KEY), TestFixtures.snapshot(), after)
+        assertEquals(SelfTestStatus.SKIPPED, result.status)
+        assertTrue(result.reason.contains("entryKey"))
+    }
+
+    @Test
+    fun missingGroupSetterSkipsWithTheMissingCapabilityName() {
+        val caps = TestFixtures.caps(setGroup = false).map {
+            if (it.name == "expansionWrite") it.copy(present = false, resolved = null) else it
+        }
+        val after = TestFixtures.snapshot(caps = caps)
+        val posted = TestFixtures.posted(TestFixtures.SUMMARY_KEY, TestFixtures.CHILD_KEY,
+            primary = listOf(TestFixtures.SUMMARY_KEY), summary = TestFixtures.SUMMARY_KEY)
+        val result = judge(SelfTestId.SHADE_GROUP, posted, TestFixtures.snapshot(), after)
+        assertEquals(SelfTestStatus.SKIPPED, result.status)
+        assertTrue(result.reason.contains("setGroupExpanded"))
     }
 
     @Test

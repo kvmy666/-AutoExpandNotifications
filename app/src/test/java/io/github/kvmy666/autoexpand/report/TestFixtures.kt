@@ -42,7 +42,12 @@ object TestFixtures {
             listOf("isSummaryWithChildren()"), null)
         rows["setGroupExpanded"] = CapsRow("setGroupExpanded", false, setGroup,
             if (setGroup) "GroupExpansionManagerImpl.setGroupExpanded" else null,
-            listOf("setGroupExpanded(NotificationEntry,boolean)"), null)
+            listOf("setGroupExpanded(NotificationEntry,boolean)",
+                "setGroupExpanded(EntryAdapter,boolean)"), null)
+        rows["presenterOnExpandClicked"] = CapsRow("presenterOnExpandClicked", false, true,
+            "StatusBarNotificationPresenter.onExpandClicked", listOf("onExpandClicked"), null)
+        rows["notifyHeightChanged"] = CapsRow("notifyHeightChanged", false, true,
+            "ExpandableNotificationRow.notifyHeightChanged", listOf("notifyHeightChanged"), null)
         return rows.values.toList()
     }
 

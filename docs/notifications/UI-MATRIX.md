@@ -8,6 +8,26 @@ Honor 9/10, Motorola 15/16, Nothing 3/4, nubia RedMagicOS 10, Asus 15/16, Sony 1
 Fairphone 6, ColorOS 17-base realme UI 7.0) plus MATRIX1's One UI 8.5, and re-ran the probe. **No engine behaviour changed and no catalog name was added**: every proven
 replacement is a signature/identity change, not a name-only resolution (§5).
 
+> **ENG1 update (2026-11-28, `r8/matrix-probe`).** The raw tables below are the pre-ENG1 probe
+> snapshot. ENG1 added no catalog name and no brand branch; the adapter now resolves the same 47
+> pieces through the shapes listed in §3.1/§3.2. Every A16/17 row that was "blocked: entry identity"
+> now reports `entryKey=1 entrySbn=1`, `setGroupExpanded=1` (adapter parameter), `presenterOnExpandClicked=1`
+> (3-arg), `notifyHeightChanged=1` (2-arg), and `setHeadsUp=1` (entry method). The A15 1-arg
+> `showNotification` is the same `showNotification` piece.
+>
+> | corpus | before | after (probe) |
+> |---|---|---|
+> | oos16 · CPH2747 16.0.9.400 | full | full, 47/47 unchanged |
+> | op611 · ColorOS 16 | full | full, 47/47 unchanged |
+> | lhasa · HyperOS 4 / A17 | blocked: entry identity | fallback `hud-entry=onEntryAdded` |
+> | b7s · One UI 8.5 / A16 | blocked: entry identity | fallback `hud-entry=onEntryAdded` |
+> | fuxi · HyperOS 3 / A16 | blocked: entrySbn | fallback `hud-entry=onEntryAdded` |
+> | aosp17 · API 37 | blocked: entry identity | fallback `hud-entry=onEntryAdded` (measured on emulator) |
+>
+> Raw after-probe: `.pm/ENG1-probe-core.md` and `.pm/ENG1-probe-all.md`. Emulator evidence:
+> `.pm/device/ENG1-emu6-225102/`. The `setHeadsUp`/shade/update hook-bound 0s are gone; see
+> ARCHITECTURE §4.1.
+
 ## 1. Tier rule
 
 | tier | meaning | self-test warranty |
@@ -121,6 +141,10 @@ could not confirm it. On-device Xposed does not use that verifier.
 
 ### 3.1 The A15 HUD entry is a 1-arg method the frozen engine does not resolve
 
+**Resolved by ENG1:** `Capabilities.showNotification1` resolves `BaseHeadsUpManager.showNotification(NotificationEntry)`
+and `SystemUiAdapter.installEntryHooks` hooks the resolved method directly; `onEntryAdded` is still
+the fallback when no `showNotification` exists. The raw text below is the pre-ENG1 finding.
+
 The engine looks for `HeadsUpManagerImpl.showNotification(NotificationEntry, boolean)`. The A15
 family declares the entry point with **one** argument:
 
@@ -134,6 +158,12 @@ Adding a class name alone cannot fix this: the same class carries the 1-arg meth
 hook expects the 2-arg call. This is a follow-up engine change, not a catalog-name gap (§5).
 
 ### 3.2 Entry identity moved off `NotificationEntry.getSbn()`
+
+**Resolved by ENG1:** `SystemUiAdapter.identityOfRow/keyOfIdentity/sbnOfIdentity` reads
+`NotificationEntry.getKey()/getSbn()`, then `PipelineEntry.key` / `NotificationEntry.mSbn`, then
+`EntryAdapter.getKey()/getSbn()`; `EntryAdapter.getEntry()`/`mEntryAdapter`/`mEntry` supply the
+identity object. HyperOS 3's `getKey`-but-no-`getSbn` shape is covered by the `mSbn` field. The raw
+text below is the pre-ENG1 finding.
 
 The engine reads the row SBN at `SystemUiAdapter.kt:268` — `val sbn = sbnOf(entry) ?: return null`.
 The A15/A16 builds that report `entrySbn=0` carry the value in a field, or behind the A16
@@ -150,6 +180,13 @@ they fail one step later (blocked: entrySbn). ColorOS 17 keeps `getSbn()` (`Noti
 and is *not* blocked by identity.
 
 ### 3.3 Other frozen-engine gaps
+
+**Resolved by ENG1 (except where noted):** the 3-arg `onExpandClicked` is suppressed on A16/17; the
+`EntryAdapter` group setter is called directly (the `setUserExpanded` fallback stays for builds with
+neither); `notifyHeightChanged(String, boolean)` is the height refresh; `removeNotification` resolves
+either parameter order; and the A17 update path hooks `NotificationRowBinderImpl.inflateViews` when
+the row callback is absent. `collapseGroups` remains genuinely absent on the seven listed UIs and is
+reported as a SKIP/feature-off, not a new name.
 
 - **Shade-close session end.** `GroupExpansionManagerImpl.collapseGroups()` is absent (probe 0) on
   Pixel 15/16, One UI 7, Motorola 15/16, Sony 15/16, Fairphone 6 and Honor MagicOS 10. The engine's

@@ -42,8 +42,10 @@ class PrefsBridge {
         }
     }
 
-    // XSharedPreferences — reads prefs XML directly; survives app-process death (Xiaomi SmartPower)
-    private val xprefs = XSharedPreferences("io.github.kvmy666.autoexpand", "prefs")
+    // XSharedPreferences — reads prefs XML directly; survives app-process death (Xiaomi SmartPower).
+    // Lazy so the JVM shape tests can construct the bridge without the Xposed stub throwing; the
+    // first real pref read still creates it before any value is used.
+    private val xprefs by lazy { XSharedPreferences("io.github.kvmy666.autoexpand", "prefs") }
 
     private var lastCacheTime = 0L
     private val CACHE_INTERVAL_MS = 2000L

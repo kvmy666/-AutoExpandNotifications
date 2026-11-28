@@ -108,6 +108,7 @@ class DeferredRootEntry private constructor(
 class Capabilities private constructor(
     val rowClass: Class<*>?,
     val notificationEntryClass: Class<*>?,
+    val entryAdapterClass: Class<*>?,
     val contentViewClass: Class<*>?,
     val groupExpansionManagerClass: Class<*>?,
     val headsUpManagerClass: Class<*>?,
@@ -135,8 +136,29 @@ class Capabilities private constructor(
     val resetUserExpansion: Method?,
     val onExpansionChanged: Method?,
     val notifyHeightChanged: Method?,
+    val notifyHeightChangedReason: Method?,
     val expansionListenerOnChanged: Method?,
     val entryGet: Method?,
+    val onNotificationUpdated: Method?,
+    val contentOnNotificationUpdated: Method?,
+    val binderInflateViews: Method?,
+    val entryRowExists: Method?,
+
+    // ── one entry-identity primitive: method shapes, raw fields, then EntryAdapter ──
+    val entryGetAdapter: Method?,
+    val fEntryAdapter: Field?,
+    val fRowEntry: Field?,
+    val entryKeyField: Field?,
+    val entrySbnField: Field?,
+    val entryRowField: Field?,
+    val adapterGetEntry: Method?,
+    val adapterGetKey: Method?,
+    val adapterGetSbn: Method?,
+    val adapterGetRow: Method?,
+    val adapterGetParent: Method?,
+    val fAttachState: Field?,
+    val fAttachParent: Field?,
+    val entrySetHeadsUp: Method?,
 
     val fIsHeadsUp: Field?,
     val fOnKeyguard: Field?,
@@ -147,6 +169,8 @@ class Capabilities private constructor(
     val fExpandClickListener: Field?,
     val arrowOnClick: Method?,
     val fChildrenContainer: Field?,
+    val fNotificationParent: Field?,
+    val fGroupParentWhenDismissed: Field?,
     val fAttachedChildren: Field?,
     val capsAttachedChildren: Method?,
     val fGroupExpansionManager: Field?,
@@ -160,6 +184,7 @@ class Capabilities private constructor(
     val shadeSetExpanded: Method?,
 
     val setGroupExpanded: Method?,
+    val setGroupExpandedAdapter: Method?,
     val collapseGroups: Method?,
     val getParent: Method?,
     val getGroupSummary: Method?,
@@ -167,10 +192,13 @@ class Capabilities private constructor(
     val rootEntry: DeferredRootEntry,
 
     val showNotification: Method?,
+    val showNotification1: Method?,
     val onEntryAdded: Method?,
     val createHeadsUpEntry: Method?,
     val removeNotification: Method?,
+    val removeNotificationAlt: Method?,
     val onExpandClicked: Method?,
+    val onExpandClicked3: Method?,
 
     val addNotification: Method?,
     val addChildNotification: Method?,
@@ -200,7 +228,23 @@ class Capabilities private constructor(
     /** Group parents/children need the row's group flags and a group setter. */
     val groupCapable: Boolean
         get() = isSummaryWithChildren != null && isGroupExpanded != null &&
-            (setGroupExpanded != null || setUserExpanded2 != null)
+            (setGroupExpanded != null || setGroupExpandedAdapter != null || setUserExpanded2 != null)
+
+    /**
+     * A key/SBN can be read through at least one shape: the entry methods (Oplus/A15), the raw
+     * `PipelineEntry.key` / `NotificationEntry.mSbn` fields, or the A16/17 `EntryAdapter`.
+     */
+    val entryKeyAvailable: Boolean
+        get() = entryGetKey != null || entryKeyField != null || adapterGetKey != null
+    val entrySbnAvailable: Boolean
+        get() = entryGetSbn != null || entrySbnField != null || adapterGetSbn != null
+
+    /**
+     * True on the A16/17 identity migration: a legacy entry method is missing, so the adapter
+     * reads the newer shape. OxygenOS 16 resolves both legacy methods and keeps its old path.
+     */
+    val identityV2: Boolean
+        get() = entryGetKey == null || entryGetSbn == null
 
     fun missingRequired(): List<Piece> = pieces.filter { it.required && !it.present }
 
@@ -246,7 +290,8 @@ class Capabilities private constructor(
             (if (setSystemExpanded == null) "setUserExpanded" else null)
         "arrowField" -> fExpandClickListener?.name to null
         "arrowOnClick" -> member(arrowOnClick) to null
-        "setHeadsUp" -> member(setHeadsUp) to null
+        "setHeadsUp" -> (member(setHeadsUp) ?: member(entrySetHeadsUp)) to
+            (if (setHeadsUp == null) "NotificationEntry.setHeadsUp" else null)
         "setPinnedStatus" -> member(setPinnedStatus) to null
         "pinnedStatus" -> member(pinnedStatusIsPinned) to null
         "expandedWhenPinnedField" -> fExpandedWhenPinned?.name to null
@@ -263,12 +308,16 @@ class Capabilities private constructor(
             isGroupExpanded?.name?.takeIf { it.contains("\$1") }?.let { "isGroupExpanded\$1" }
         "onExpansionChanged" -> member(onExpansionChanged) to null
         "groupExpansionManager" -> fGroupExpansionManager?.name to null
-        "setGroupExpanded" -> member(setGroupExpanded) to null
-        "presenterOnExpandClicked" -> member(onExpandClicked) to null
-        "showNotification" -> member(showNotification) to null
+        "setGroupExpanded" -> (member(setGroupExpanded) ?: member(setGroupExpandedAdapter)) to
+            (if (setGroupExpanded == null) "EntryAdapter signature" else null)
+        "presenterOnExpandClicked" -> (member(onExpandClicked) ?: member(onExpandClicked3)) to
+            (if (onExpandClicked == null) "row,EntryAdapter,boolean" else null)
+        "showNotification" -> (member(showNotification) ?: member(showNotification1)) to
+            (if (showNotification == null) "NotificationEntry" else null)
         "onEntryAdded" -> member(onEntryAdded) to null
         "createHeadsUpEntry" -> member(createHeadsUpEntry) to null
-        "removeNotification" -> member(removeNotification) to null
+        "removeNotification" -> (member(removeNotification) ?: member(removeNotificationAlt)) to
+            (if (removeNotification == null) "String,String,boolean" else null)
         "childrenContainer" -> childrenContainerClasses.joinToString(",") { it.name } to null
         "addNotification" -> member(addNotification) to
             addNotification?.declaringClass?.name
@@ -281,8 +330,16 @@ class Capabilities private constructor(
         "groupEntrySummary" -> (member(getGroupSummary) ?: fGroupSummary?.name) to
             (if (getGroupSummary == null && fGroupSummary != null) "GroupEntry.mSummary" else null)
         "entryGetParent" -> member(getParent) to null
-        "entryKey" -> member(entryGetKey) to null
-        "entrySbn" -> member(entryGetSbn) to null
+        "entryKey" -> (member(entryGetKey) ?: entryKeyField?.name ?: member(adapterGetKey)) to
+            (if (entryGetKey == null) {
+                if (entryKeyField != null) "PipelineEntry.key" else "EntryAdapter.getKey"
+            } else null)
+        "entrySbn" -> (member(entryGetSbn) ?: entrySbnField?.name ?: member(adapterGetSbn)) to
+            (if (entryGetSbn == null) {
+                if (entrySbnField != null) "NotificationEntry.mSbn" else "EntryAdapter.getSbn"
+            } else null)
+        "notifyHeightChanged" -> (member(notifyHeightChanged) ?: member(notifyHeightChangedReason)) to
+            (if (notifyHeightChanged == null) "String,boolean" else null)
         "sbnKey" -> member(sbnKey) to null
         "sbnPackage" -> member(sbnPackage) to null
         "sbnGroupKey" -> member(sbnGroupKey) to null
@@ -316,6 +373,9 @@ class Capabilities private constructor(
         private fun build(cl: ClassLoader): Capabilities {
             val row = HookTargets.row(cl)
             val entry = load(cl, "com.android.systemui.statusbar.notification.collection.NotificationEntry")
+            val entryAdapter = load(
+                cl, "com.android.systemui.statusbar.notification.collection.EntryAdapter"
+            )
             val content = HookTargets.contentView(cl)
             val groupManager = HookTargets.groupExpansionManager(cl)
             val headsUp = HookTargets.headsUpManager(cl)
@@ -347,9 +407,15 @@ class Capabilities private constructor(
                 row, listOf("setUserExpanded"), listOf(java.lang.Boolean.TYPE),
                 java.lang.Void.TYPE, listOf("setuserexpanded"),
             )
+            // Exact only: the A16/17 AOSP row has no setHeadsUp; a shape hint here resolved
+            // `setHeadsUpAnimatingAway` and hid the real absence (MATRIX1 §2, bound=0).
             val setHeadsUp = method(
                 row, listOf("setHeadsUp"), listOf(java.lang.Boolean.TYPE),
-                java.lang.Void.TYPE, listOf("setheadsup"),
+                java.lang.Void.TYPE, emptyList(),
+            )
+            val entrySetHeadsUp = method(
+                entry, listOf("setHeadsUp"), listOf(java.lang.Boolean.TYPE),
+                java.lang.Void.TYPE, emptyList(),
             )
             val setPinnedStatus = anyMethod(row, "setPinnedStatus", 1)
             val isPinned = method(
@@ -383,10 +449,16 @@ class Capabilities private constructor(
                 listOf(java.lang.Boolean.TYPE, java.lang.Boolean.TYPE),
                 java.lang.Void.TYPE, listOf("onexpansionchanged"),
             )
-            // ExpandableNotificationRow.java:1627 `notifyHeightChanged(boolean)`.
+            // OOS16 `notifyHeightChanged(boolean)`; A17 `notifyHeightChanged(String, boolean)`
+            // (lhasa ExpandableNotificationRow.java:2163).
             val notifyHeightChanged = method(
                 row, listOf("notifyHeightChanged"), listOf(java.lang.Boolean.TYPE),
-                java.lang.Void.TYPE, listOf("notifyheightchanged"),
+                java.lang.Void.TYPE, emptyList(),
+            )
+            val notifyHeightChangedReason = method(
+                row, listOf("notifyHeightChanged"),
+                listOf(String::class.java, java.lang.Boolean.TYPE),
+                java.lang.Void.TYPE, emptyList(),
             )
             // ExpandableNotificationRow.java:168/296-299: the field and its listener call.
             val fExpansionChangedListener = field(row, listOf("mExpansionChangedListener"))
@@ -398,7 +470,36 @@ class Capabilities private constructor(
                 cl, "com.android.systemui.statusbar.notification.headsup.PinnedStatus"
             )?.let { anyMethod(it, "isPinned", 0) }
             val entryGet = method(
-                row, listOf("getEntry", "getEntryLegacy"), emptyList(), null, listOf("getentry"),
+                row, listOf("getEntry", "getEntryLegacy"), emptyList(), null, emptyList(),
+            )
+            // Walks the hierarchy: on A17 the method is final on the base row while the
+            // concrete row class is a vendor subclass, so a name-only hookAllMethods binds 0.
+            val onNotificationUpdated = method(
+                row, listOf("onNotificationUpdated"), emptyList(), java.lang.Void.TYPE, emptyList(),
+            )
+            // A16/17 removed the row method; NotificationRowContentBinderImpl calls
+            // NotificationContentView.onNotificationUpdated(NotificationEntry) instead
+            // (google-pixel-a16 NotificationRowContentBinderImpl.java:321).
+            val contentOnNotificationUpdated = if (content != null && entry != null) {
+                method(
+                    content, listOf("onNotificationUpdated"), listOf(entry),
+                    java.lang.Void.TYPE, emptyList(),
+                )
+            } else null
+            // A17 removed the row/content update callback; the same-key re-post path is
+            // NotificationRowBinderImpl.inflateViews(NotificationEntry, …, …) and
+            // NotificationEntry.rowExists() tells an update from first inflation.
+            val rowBinder = load(
+                cl, "com.android.systemui.statusbar.notification.collection.inflation.NotificationRowBinderImpl"
+            )
+            val binderInflateViews = if (rowBinder != null && entry != null) {
+                HookTargetResolver.findByNameHint(rowBinder, "inflateViews", 3)
+                    .firstOrNull {
+                        it.parameterTypes.firstOrNull()?.name?.contains("NotificationEntry") == true
+                    }
+            } else null
+            val entryRowExists = method(
+                entry, listOf("rowExists"), emptyList(), java.lang.Boolean.TYPE, emptyList(),
             )
 
             val fExpandClickListener = field(row, listOf("mExpandClickListener"))
@@ -407,6 +508,8 @@ class Capabilities private constructor(
                     java.lang.Void.TYPE, listOf("onclick"))
             }
             val fChildrenContainer = field(row, listOf("mChildrenContainer"))
+            val fNotificationParent = field(row, listOf("mNotificationParent"))
+            val fGroupParentWhenDismissed = field(row, listOf("mGroupParentWhenDismissed"))
             val fAttachedChildren = fChildrenContainer?.type?.let {
                 field(it, listOf("mAttachedChildren"))
             }
@@ -432,7 +535,16 @@ class Capabilities private constructor(
 
             val setGroupExpanded = if (groupManager != null && entry != null) {
                 method(groupManager, listOf("setGroupExpanded"), listOf(entry, java.lang.Boolean.TYPE),
-                    java.lang.Void.TYPE, listOf("setgroupexpanded"))
+                    java.lang.Void.TYPE, emptyList())
+            } else null
+            // A16/17: GroupExpansionManagerImpl.setGroupExpanded(EntryAdapter, boolean)
+            // (lhasa .../collection/render/GroupExpansionManagerImpl.java:125).
+            val setGroupExpandedAdapter = if (groupManager != null && entryAdapter != null) {
+                method(
+                    groupManager, listOf("setGroupExpanded"),
+                    listOf(entryAdapter, java.lang.Boolean.TYPE),
+                    java.lang.Void.TYPE, emptyList(),
+                )
             } else null
             val collapseGroups = method(
                 groupManager, listOf("collapseGroups"), emptyList(),
@@ -445,19 +557,53 @@ class Capabilities private constructor(
             val fGroupSummary = field(groupEntry, listOf("mSummary"))
             val rootEntry = DeferredRootEntry.inspect(groupEntry)
 
-            val showNotification = if (headsUp != null && entry != null) {
-                method(headsUp, listOf("showNotification"), listOf(entry, java.lang.Boolean.TYPE),
-                    java.lang.Void.TYPE, listOf("shownotification"))
+            // Some A15 UIs (One UI 7, HyperOS 2, Meizu) have no HeadsUpManagerImpl at all; the
+            // 1-arg HUD entry lives on BaseHeadsUpManager (samsung-oneui7-a15 :838,
+            // HyperOS 2 :737, Meizu :130). Resolve the same piece against both hosts.
+            val baseHeadsUp = load(cl, "com.android.systemui.statusbar.policy.BaseHeadsUpManager")
+            val hudHosts = listOfNotNull(headsUp, baseHeadsUp)
+            val showNotification = if (entry != null) hudHosts.firstNotNullOfOrNull { host ->
+                method(host, listOf("showNotification"), listOf(entry, java.lang.Boolean.TYPE),
+                    java.lang.Void.TYPE, emptyList())
             } else null
-            val onEntryAdded = HookTargetResolver.findByNameHint(headsUp, "onEntryAdded", 2)
-                .firstOrNull { it.parameterTypes.firstOrNull()?.name?.contains("HeadsUpEntry") == true }
-            val createHeadsUpEntry = anyMethod(headsUp, "createHeadsUpEntry", 1)
-            val removeNotification = method(
-                headsUp, listOf("removeNotification"),
-                listOf(String::class.java, java.lang.Boolean.TYPE, String::class.java),
-                java.lang.Boolean.TYPE, listOf("removenotification"),
-            )
+            val showNotification1 = if (entry != null) hudHosts.firstNotNullOfOrNull { host ->
+                method(host, listOf("showNotification"), listOf(entry),
+                    java.lang.Void.TYPE, emptyList())
+            } else null
+            val onEntryAdded = hudHosts.firstNotNullOfOrNull { host ->
+                HookTargetResolver.findByNameHint(host, "onEntryAdded", 2)
+                    .firstOrNull {
+                        it.parameterTypes.firstOrNull()?.name?.contains("HeadsUpEntry") == true
+                    }
+            }
+            val createHeadsUpEntry = hudHosts.firstNotNullOfOrNull {
+                anyMethod(it, "createHeadsUpEntry", 1)
+            }
+            val removeNotification = hudHosts.firstNotNullOfOrNull { host ->
+                method(
+                    host, listOf("removeNotification"),
+                    listOf(String::class.java, java.lang.Boolean.TYPE, String::class.java),
+                    java.lang.Boolean.TYPE, emptyList(),
+                )
+            }
+            // A16/17 swapped the last two parameters (lhasa HeadsUpManagerImpl.java:759).
+            val removeNotificationAlt = hudHosts.firstNotNullOfOrNull { host ->
+                method(
+                    host, listOf("removeNotification"),
+                    listOf(String::class.java, String::class.java, java.lang.Boolean.TYPE),
+                    java.lang.Boolean.TYPE, emptyList(),
+                )
+            }
             val onExpandClicked = anyMethod(presenter, "onExpandClicked", 2)
+            // A16/17: presenter.onExpandClicked(row, EntryAdapter, boolean)
+            // (lhasa StatusBarNotificationPresenter.java:68).
+            val onExpandClicked3 = if (presenter != null && row != null && entryAdapter != null) {
+                method(
+                    presenter, listOf("onExpandClicked"),
+                    listOf(row, entryAdapter, java.lang.Boolean.TYPE),
+                    java.lang.Void.TYPE, emptyList(),
+                )
+            } else null
 
             val addNotification = containers.firstNotNullOfOrNull { anyMethod(it, "addNotification", 2) }
             val addChildNotification = anyMethod(row, "addChildNotification", 2)
@@ -466,9 +612,31 @@ class Capabilities private constructor(
                 java.lang.Void.TYPE, listOf("setmaxdisplayedlines"),
             )
 
-            val entryGetKey = method(entry, listOf("getKey"), emptyList(), null, listOf("getkey"))
-            val entryGetSbn = method(entry, listOf("getSbn"), emptyList(), null, listOf("getsbn"))
-            val entryGetRow = method(entry, listOf("getRow"), emptyList(), null, listOf("getrow"))
+            val entryGetKey = method(entry, listOf("getKey"), emptyList(), null, emptyList())
+            val entryGetSbn = method(entry, listOf("getSbn"), emptyList(), null, emptyList())
+            val entryGetRow = method(entry, listOf("getRow"), emptyList(), null, emptyList())
+            val entryGetAdapter = if (row != null && entryAdapter != null) {
+                method(row, listOf("getEntryAdapter"), emptyList(), entryAdapter, emptyList())
+            } else null
+            val fEntryAdapter = field(row, listOf("mEntryAdapter"))
+            val fRowEntry = field(row, listOf("mEntry"))
+            // PipelineEntry.key / NotificationEntry.mSbn / NotificationEntry.row.
+            val entryKeyField = field(entry, listOf("key"))
+            val entrySbnField = field(entry, listOf("mSbn"))
+            val entryRowField = field(entry, listOf("row"))
+            val adapterGetEntry = method(entryAdapter, listOf("getEntry"), emptyList(), entry, emptyList())
+            val adapterGetKey = method(entryAdapter, listOf("getKey"), emptyList(), String::class.java, emptyList())
+            val adapterGetSbn = method(
+                entryAdapter, listOf("getSbn"), emptyList(),
+                load(cl, "android.service.notification.StatusBarNotification"), emptyList(),
+            )
+            val adapterGetRow = method(entryAdapter, listOf("getRow"), emptyList(), row, emptyList())
+            val adapterGetParent = method(entryAdapter, listOf("getParent"), emptyList(), null, emptyList())
+            val pipelineEntry = load(
+                cl, "com.android.systemui.statusbar.notification.collection.PipelineEntry"
+            )
+            val fAttachState = field(pipelineEntry, listOf("attachState"))
+            val fAttachParent = fAttachState?.type?.let { field(it, listOf("parent")) }
             val sbn = load(cl, "android.service.notification.StatusBarNotification")
             val sbnKey = method(sbn, listOf("getKey"), emptyList(), null, listOf("getkey"))
             val sbnPackage = method(sbn, listOf("getPackageName"), emptyList(), null, listOf("getpackagename"))
@@ -485,13 +653,15 @@ class Capabilities private constructor(
                     listOf("setSystemExpanded", "setUserExpanded(boolean,boolean)", "setUserExpanded(boolean)")),
                 Piece("arrowField", false, fExpandClickListener != null, listOf("mExpandClickListener")),
                 Piece("arrowOnClick", false, arrowOnClick != null, listOf("onClick(View)")),
-                Piece("setHeadsUp", false, setHeadsUp != null, listOf("setHeadsUp(boolean)")),
+                Piece("setHeadsUp", false, setHeadsUp != null || entrySetHeadsUp != null,
+                    listOf("ExpandableNotificationRow.setHeadsUp(boolean)", "NotificationEntry.setHeadsUp(boolean)")),
                 Piece("setPinnedStatus", false, setPinnedStatus != null, listOf("setPinnedStatus(PinnedStatus)")),
                 Piece("pinnedStatus", false, pinnedStatusIsPinned != null, listOf("PinnedStatus.isPinned()")),
                 Piece("expandedWhenPinnedField", false, field(row, listOf("mExpandedWhenPinned")) != null,
                     listOf("mExpandedWhenPinned")),
-                Piece("notifyHeightChanged", false, notifyHeightChanged != null,
-                    listOf("notifyHeightChanged(boolean)")),
+                Piece("notifyHeightChanged", false,
+                    notifyHeightChanged != null || notifyHeightChangedReason != null,
+                    listOf("notifyHeightChanged(boolean)", "notifyHeightChanged(String,boolean)")),
                 Piece("expansionChangedListener", false, fExpansionChangedListener != null,
                     listOf("mExpansionChangedListener")),
                 Piece("expansionListenerOnChanged", false, expansionListenerOnChanged != null,
@@ -513,17 +683,34 @@ class Capabilities private constructor(
                     listOf("onExpansionChanged(boolean,boolean)")),
                 Piece("groupExpansionManager", false,
                     groupManager != null && fGroupExpansionManager != null, listOf("GroupExpansionManagerImpl", "mGroupExpansionManager")),
-                Piece("setGroupExpanded", false, setGroupExpanded != null,
-                    listOf("setGroupExpanded(NotificationEntry,boolean)")),
+                Piece("setGroupExpanded", false,
+                    setGroupExpanded != null || setGroupExpandedAdapter != null,
+                    listOf(
+                        "setGroupExpanded(NotificationEntry,boolean)",
+                        "setGroupExpanded(EntryAdapter,boolean)",
+                    )),
                 Piece("collapseGroups", false, collapseGroups != null,
                     listOf("collapseGroups()")),
-                Piece("presenterOnExpandClicked", false, onExpandClicked != null, listOf("onExpandClicked")),
-                Piece("showNotification", false, showNotification != null,
-                    listOf("showNotification(NotificationEntry,boolean)")),
+                Piece("presenterOnExpandClicked", false,
+                    onExpandClicked != null || onExpandClicked3 != null,
+                    listOf(
+                        "onExpandClicked(NotificationEntry,boolean)",
+                        "onExpandClicked(ExpandableNotificationRow,EntryAdapter,boolean)",
+                    )),
+                Piece("showNotification", false,
+                    showNotification != null || showNotification1 != null,
+                    listOf(
+                        "showNotification(NotificationEntry,boolean)",
+                        "showNotification(NotificationEntry)",
+                    )),
                 Piece("onEntryAdded", false, onEntryAdded != null, listOf("onEntryAdded(HeadsUpEntry,PinnedStatus)")),
                 Piece("createHeadsUpEntry", false, createHeadsUpEntry != null, listOf("createHeadsUpEntry(NotificationEntry)")),
-                Piece("removeNotification", false, removeNotification != null,
-                    listOf("removeNotification(String,boolean,String)")),
+                Piece("removeNotification", false,
+                    removeNotification != null || removeNotificationAlt != null,
+                    listOf(
+                        "removeNotification(String,boolean,String)",
+                        "removeNotification(String,String,boolean)",
+                    )),
                 Piece("childrenContainer", false, containers.isNotEmpty(),
                     listOf("NotificationChildrenContainer", "OplusNotificationChildrenContainer")),
                 Piece("addNotification", false, addNotification != null,
@@ -541,8 +728,12 @@ class Capabilities private constructor(
                     listOf("GroupEntry.getSummary()", "GroupEntry.mSummary")),
                 Piece("entryGetParent", false, getParent != null,
                     listOf("PipelineEntry.getParent()", "ListEntry.getParent()")),
-                Piece("entryKey", false, entryGetKey != null, listOf("NotificationEntry.getKey()")),
-                Piece("entrySbn", false, entryGetSbn != null, listOf("NotificationEntry.getSbn()")),
+                Piece("entryKey", false,
+                    entryGetKey != null || entryKeyField != null || adapterGetKey != null,
+                    listOf("NotificationEntry.getKey()", "PipelineEntry.key", "EntryAdapter.getKey()")),
+                Piece("entrySbn", false,
+                    entryGetSbn != null || entrySbnField != null || adapterGetSbn != null,
+                    listOf("NotificationEntry.getSbn()", "NotificationEntry.mSbn", "EntryAdapter.getSbn()")),
                 Piece("sbnKey", false, sbnKey != null, listOf("StatusBarNotification.getKey()")),
                 Piece("sbnPackage", false, sbnPackage != null, listOf("StatusBarNotification.getPackageName()")),
                 Piece("sbnGroupKey", false, sbnGroupKey != null, listOf("StatusBarNotification.getGroupKey()")),
@@ -562,7 +753,7 @@ class Capabilities private constructor(
                 getGroupSummary == null && fGroupSummary != null -> {
                     family = "hyperos"; via = "GroupEntry.mSummary"
                 }
-                showNotification == null && onEntryAdded != null -> {
+                showNotification == null && showNotification1 == null && onEntryAdded != null -> {
                     family = "hyperos"; via = "HeadsUpManagerImpl.onEntryAdded"
                 }
                 isExpandedArg == null && isExpandedNoArg != null -> {
@@ -577,7 +768,8 @@ class Capabilities private constructor(
             }
 
             return Capabilities(
-                rowClass = row, notificationEntryClass = entry, contentViewClass = content,
+                rowClass = row, notificationEntryClass = entry, entryAdapterClass = entryAdapter,
+                contentViewClass = content,
                 groupExpansionManagerClass = groupManager, headsUpManagerClass = headsUp,
                 groupEntryClass = groupEntry, childrenContainerClasses = containers,
                 messagingTextClass = messaging, oplusTouchHelperClass = oplusTouch,
@@ -592,26 +784,53 @@ class Capabilities private constructor(
                 getPinnedHeadsUpHeight = getPinnedHeadsUpHeight, resetUserExpansion = resetUserExpansion,
                 onExpansionChanged = onExpansionChanged,
                 notifyHeightChanged = notifyHeightChanged,
+                notifyHeightChangedReason = notifyHeightChangedReason,
                 expansionListenerOnChanged = expansionListenerOnChanged,
-                entryGet = entryGet, fIsHeadsUp = field(row, listOf("mIsHeadsUp")),
+                entryGet = entryGet,
+                onNotificationUpdated = onNotificationUpdated,
+                contentOnNotificationUpdated = contentOnNotificationUpdated,
+                binderInflateViews = binderInflateViews,
+                entryRowExists = entryRowExists,
+                entryGetAdapter = entryGetAdapter,
+                fEntryAdapter = fEntryAdapter,
+                fRowEntry = fRowEntry,
+                entryKeyField = entryKeyField,
+                entrySbnField = entrySbnField,
+                entryRowField = entryRowField,
+                adapterGetEntry = adapterGetEntry,
+                adapterGetKey = adapterGetKey,
+                adapterGetSbn = adapterGetSbn,
+                adapterGetRow = adapterGetRow,
+                adapterGetParent = adapterGetParent,
+                fAttachState = fAttachState,
+                fAttachParent = fAttachParent,
+                entrySetHeadsUp = entrySetHeadsUp,
+                fIsHeadsUp = field(row, listOf("mIsHeadsUp")),
                 fOnKeyguard = field(row, listOf("mOnKeyguard")),
                 fUserExpanded = field(row, listOf("mUserExpanded")),
                 fHasUserChangedExpansion = field(row, listOf("mHasUserChangedExpansion")),
                 fExpandedWhenPinned = field(row, listOf("mExpandedWhenPinned")),
                 fExpansionChangedListener = fExpansionChangedListener,
                 fExpandClickListener = fExpandClickListener, arrowOnClick = arrowOnClick,
-                fChildrenContainer = fChildrenContainer, fAttachedChildren = fAttachedChildren,
+                fChildrenContainer = fChildrenContainer,
+                fNotificationParent = fNotificationParent,
+                fGroupParentWhenDismissed = fGroupParentWhenDismissed,
+                fAttachedChildren = fAttachedChildren,
                 capsAttachedChildren = capsAttachedChildren,
                 fGroupExpansionManager = fGroupExpansionManager, fPrivateLayout = fPrivateLayout,
                 fExpandedChild = fExpandedChild, fContainingNotification = fContainingNotification,
                 calculateVisibleType = calculateVisibleType,
                 selectLayout = selectLayout, shadeSetExpanded = shadeSetExpanded,
                 setGroupExpanded = setGroupExpanded,
+                setGroupExpandedAdapter = setGroupExpandedAdapter,
                 collapseGroups = collapseGroups, getParent = getParent,
                 getGroupSummary = getGroupSummary, fGroupSummary = fGroupSummary, rootEntry = rootEntry,
-                showNotification = showNotification, onEntryAdded = onEntryAdded,
+                showNotification = showNotification, showNotification1 = showNotification1,
+                onEntryAdded = onEntryAdded,
                 createHeadsUpEntry = createHeadsUpEntry, removeNotification = removeNotification,
-                onExpandClicked = onExpandClicked, addNotification = addNotification,
+                removeNotificationAlt = removeNotificationAlt,
+                onExpandClicked = onExpandClicked, onExpandClicked3 = onExpandClicked3,
+                addNotification = addNotification,
                 addChildNotification = addChildNotification, setMaxDisplayedLines = setMaxDisplayedLines,
                 entryGetKey = entryGetKey, entryGetSbn = entryGetSbn, entryGetRow = entryGetRow,
                 sbnKey = sbnKey, sbnPackage = sbnPackage, sbnGroupKey = sbnGroupKey,
