@@ -32,12 +32,10 @@ class NotifHooks(private val prefs: PrefsBridge) {
     @Volatile private var prefsFacts = PrefsFacts(true, true, emptySet())
     @Volatile private var lastPrefsSnapshot: String? = null
 
-    // `isExpanded(boolean)` is the hottest hook (measure/scroll call it continuously). These
-    // fields throttle its logging to one line per key per state change, plus a collapsed repeat
-    // count when the state changes and an optional heartbeat every 1000 identical repeats.
-    @Volatile private var lsLoggedKey: String? = null
-    @Volatile private var lsLoggedDecision: CoreDecision? = null
-    @Volatile private var lsRepeats: Int = 0
+    // Log volume is bounded per key and state, not per event. `hotLog` trims the five hottest
+    // hook labels; `lsLog` trims `isExpanded(boolean)`, which measure/scroll call continuously.
+    private val hotLog = HotPathLog()
+    private val lsLog = HotPathLog()
 
     /** Install the one engine and its hooks. Called once from `MainHook`. */
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
@@ -322,13 +320,14 @@ class NotifHooks(private val prefs: PrefsBridge) {
     /**
      * Hot-path log throttle for `installIsExpanded`.
      *
-     * Same key + same decision only bumps a counter (heartbeat every 1000 repeats). A new
-     * key/decision first flushes the previous repeat count, then logs the state once.
+     * One line is kept per key and state; repeats only bump a counter that is reported as
+     * `repeats=<n>` on the next state line. The decision ring records the rare READ_REWRITTEN
+     * answer once per key and state; SKIPs never reach it.
      */
     private fun logLsOnce(key: String, result: CoreResult, flip: Boolean) {
         val decision = result.decision
-        // R5 decision ring: keep recording the rare READ_REWRITTEN answer on this hot path while
-        // R4C's throttle only trims the NotifLog line. SKIPs would defeat the throttle.
+        val gate = lsLog.shouldLog("isExpanded(false)", key, "${decision}|${result.reason}")
+        if (!gate.log) return
         if (decision == CoreDecision.READ_REWRITTEN) {
             DiagRecorder.decision(
                 label = "isExpanded(false)",
@@ -338,25 +337,10 @@ class NotifHooks(private val prefs: PrefsBridge) {
                 atMs = SystemClock.elapsedRealtime(),
             )
         }
-        if (key == lsLoggedKey && decision == lsLoggedDecision) {
-            lsRepeats++
-            if (lsRepeats % 1000 == 0) {
-                NotifLog.d { "ls gate repeats key=$key decision=$decision count=$lsRepeats" }
-            }
-            return
-        }
-        val prevKey = lsLoggedKey
-        val prevDecision = lsLoggedDecision
-        val prevRepeats = lsRepeats
-        if (prevKey != null && prevRepeats > 0) {
-            NotifLog.d { "ls gate repeats key=$prevKey decision=$prevDecision count=$prevRepeats" }
-        }
-        lsLoggedKey = key
-        lsLoggedDecision = decision
-        lsRepeats = 0
+        val repeats = if (gate.suppressed > 0) " repeats=${gate.suppressed}" else ""
         NotifLog.d {
             "ls gate key=$key decision=$decision reason=${result.reason} flip=$flip " +
-                "writes=${result.writes.size}"
+                "writes=${result.writes.size}$repeats"
         }
     }
 
@@ -408,12 +392,18 @@ class NotifHooks(private val prefs: PrefsBridge) {
     }
 
     private fun logOutcome(label: String, result: CoreResult) {
+        val key = KEY_IN_LOG.find(result.logLine)?.groupValues?.get(1) ?: "unknown"
+        var repeats = 0
+        if (label in HOT_LABELS) {
+            val hot = hotLog.shouldLog(label, key, "${result.decision}|${result.reason}")
+            if (!hot.log) return
+            repeats = hot.suppressed
+        }
         // `isExpanded(boolean)` runs on every measure/scroll pass. Recording its SKIPs would put a
         // hash + ring write on that hot path; only the rare READ_REWRITTEN answer is worth it.
         val interesting = label != "isExpanded(false)" ||
             result.decision == CoreDecision.READ_REWRITTEN
         if (interesting) {
-            val key = KEY_IN_LOG.find(result.logLine)?.groupValues?.get(1) ?: "unknown"
             DiagRecorder.decision(
                 label = label,
                 decision = result.decision.name,
@@ -422,13 +412,21 @@ class NotifHooks(private val prefs: PrefsBridge) {
                 atMs = SystemClock.elapsedRealtime(),
             )
         }
+        val repeatText = if (repeats > 0) " repeats=$repeats" else ""
         NotifLog.d {
-            "notif $label ${result.decision} reason=${result.reason} key-writes=${result.writes.size} " +
-                ":: ${result.logLine}"
+            "notif $label ${result.decision} reason=${result.reason} key-writes=${result.writes.size}" +
+                repeatText + " :: ${result.logLine}"
         }
     }
 
     private companion object {
         val KEY_IN_LOG = Regex("key=(\\S+)")
+        val HOT_LABELS = setOf(
+            "shade-expanded(false)",
+            "shade-summary(false)",
+            "onAttachedToWindow",
+            "setOnKeyguard",
+            "onNotificationUpdated",
+        )
     }
 }

@@ -137,6 +137,45 @@ object SelfTestVerdict {
     ): SelfTestResult {
         val hashes = hashes(posted.keys)
         val decisions = d.newDecisions.filter { it.hash in hashes }
+        // A live same-key update reaches the engine while the banner is still pinned; the engine
+        // answers SKIP/headsup and does not write again. That is correct: the initial expansion
+        // may predate the before-snapshot, so the module log line is valid pinned evidence.
+        val updateSkip = decisions.lastOrNull {
+            it.label == "onNotificationUpdated" && it.decision == "SKIP" && it.reason == "headsup"
+        }
+        if (updateSkip != null) {
+            val failedWrites = (d.failed["HUD.arrowExpand"] ?: 0) +
+                (d.failed["HUD.expandedWhenPinned"] ?: 0)
+            if (failedWrites > 0) {
+                return failed(id,
+                    "arrow write failed=${failedWrites}; ${arrowCapability(after)}",
+                    evidence(decisions, logs))
+            }
+            val pinnedEvidence = (d.applied["HUD.arrowExpand"] ?: 0) > 0 ||
+                (d.applied["HUD.arrowFallback"] ?: 0) > 0 ||
+                decisions.any {
+                    it.decision == "EXPAND" &&
+                        (it.reason == "hud-pinned-0ms" || it.reason == "already-pinned")
+                } ||
+                logHasHudExpand(logs, posted.keys)
+            val collapseAfter = decisions.any {
+                it.seq > updateSkip.seq &&
+                    it.decision in setOf("COLLAPSE", "UNPINNED", "CANCELLED")
+            }
+            if (!pinnedEvidence) {
+                return failed(id,
+                    "update skipped reason=headsup but no pinned-expand evidence; " +
+                        arrowCapability(after),
+                    evidence(decisions, logs))
+            }
+            if (collapseAfter) {
+                return failed(id,
+                    "collapse write after the same-key update; ${arrowCapability(after)}",
+                    evidence(decisions, logs))
+            }
+            return passed(id, "update kept the pinned-expanded banner; no collapse write",
+                evidence(decisions, logs))
+        }
         val updated = decisions.any { it.label == "onNotificationUpdated" || it.decision == "UPDATED" }
         val base = judgeHud(id, posted, d, after, logs)
         if (base.status == SelfTestStatus.FAIL) return base

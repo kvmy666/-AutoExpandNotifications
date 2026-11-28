@@ -470,7 +470,6 @@ class SystemUiAdapter(
                     "isSystemExpanded" -> if (write.value == true) {
                         if (argParam != null) {
                             argParam.args[0] = true
-                            NotifLog.d { "shade rewrite setSystemExpanded(false)->true key=${write.key}" }
                             WriteOutcome.applied("argument")
                         } else {
                             setSystemExpanded(row, true, write.key)

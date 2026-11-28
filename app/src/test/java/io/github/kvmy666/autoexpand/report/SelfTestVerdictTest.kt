@@ -1,5 +1,6 @@
 package io.github.kvmy666.autoexpand.report
 
+import io.github.kvmy666.autoexpand.selftest.LogLine
 import io.github.kvmy666.autoexpand.selftest.LogSlice
 import io.github.kvmy666.autoexpand.selftest.PostedNotification
 import io.github.kvmy666.autoexpand.selftest.SelfTestId
@@ -70,6 +71,52 @@ class SelfTestVerdictTest {
         val result = judge(SelfTestId.HUD_UPDATE,
             TestFixtures.posted(TestFixtures.HUD_KEY), before, after)
         assertEquals(SelfTestStatus.PASS, result.status)
+    }
+
+    @Test
+    fun hudUpdateHeadSupSkipKeepsExpandedBanner() {
+        val before = TestFixtures.snapshot(
+            counters = listOf(TestFixtures.counter("HUD", "arrowExpand", applied = 1)),
+        )
+        val after = TestFixtures.snapshot(
+            counters = listOf(TestFixtures.counter("HUD", "arrowExpand", applied = 1)),
+            decisions = listOf(
+                TestFixtures.decision(100, "SKIP", "headsup", TestFixtures.HUD_KEY,
+                    "onNotificationUpdated"),
+            ),
+        )
+        val logs = LogSlice(available = true, lines = listOf(
+            LogLine(1L, "AENotif",
+                "hud expand pinned key=${TestFixtures.HUD_KEY} age=0 primitive=arrow"),
+        ))
+        val result = SelfTestVerdict.judge(SelfTestId.HUD_UPDATE,
+            TestFixtures.posted(TestFixtures.HUD_KEY), before, after, logs)
+        assertEquals(SelfTestStatus.PASS, result.status)
+        assertTrue(result.reason.contains("pinned"))
+    }
+
+    @Test
+    fun hudUpdateHeadSupSkipAfterCollapseFails() {
+        val before = TestFixtures.snapshot(
+            counters = listOf(TestFixtures.counter("HUD", "arrowExpand", applied = 1)),
+        )
+        val after = TestFixtures.snapshot(
+            counters = listOf(TestFixtures.counter("HUD", "arrowExpand", applied = 1)),
+            decisions = listOf(
+                TestFixtures.decision(100, "SKIP", "headsup", TestFixtures.HUD_KEY,
+                    "onNotificationUpdated"),
+                TestFixtures.decision(110, "UNPINNED", "hud-end", TestFixtures.HUD_KEY,
+                    "setHeadsUp"),
+            ),
+        )
+        val logs = LogSlice(available = true, lines = listOf(
+            LogLine(1L, "AENotif",
+                "hud expand pinned key=${TestFixtures.HUD_KEY} age=0 primitive=arrow"),
+        ))
+        val result = SelfTestVerdict.judge(SelfTestId.HUD_UPDATE,
+            TestFixtures.posted(TestFixtures.HUD_KEY), before, after, logs)
+        assertEquals(SelfTestStatus.FAIL, result.status)
+        assertTrue(result.reason.contains("collapse"))
     }
 
     @Test

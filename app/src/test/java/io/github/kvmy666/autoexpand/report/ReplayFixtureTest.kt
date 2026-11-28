@@ -38,6 +38,13 @@ class ReplayFixtureTest {
     @Test
     fun staleFreshPassReplay() = check("stale-fresh-pass.txt", SelfTestId.HUD_STALE_FRESH)
 
+    @Test
+    fun hudUpdateHeadSupPassReplay() = check("hud-update-headsup-pass.txt", SelfTestId.HUD_UPDATE)
+
+    @Test
+    fun hudUpdateHeadSupCollapsedFailReplay() =
+        check("hud-update-headsup-collapsed-fail.txt", SelfTestId.HUD_UPDATE)
+
     private fun check(name: String, expectedId: SelfTestId) {
         val fixture = load(name)
         val keys = fixture.headers.getValue("keys").split(',').map { it.trim() }

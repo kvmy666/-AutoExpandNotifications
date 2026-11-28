@@ -1,0 +1,63 @@
+# fixture=hud-update-headsup-collapsed-fail
+# source=.pm/device/RC1-ui-083842/selftest-log.txt lines 132-137 + 204, plus a synthetic hud-end (sanitized: package + id only)
+# scenario=hud-update
+# expect=FAIL
+# keys=0|io.github.kvmy666.autoexpand|4000|ae_update_hud|10000
+# contains=collapse
+[dump-before]
+schema=ae-diag/1
+generated=1795844379000
+truncated=0
+section build
+app=4.0.0
+appCode=40000
+android=16
+sdk=36
+display=CPH2747_16.0.9.400(EX01)
+systemui=16.99.12
+pid=4133
+startedAt=1795844300000
+section runtime
+family=oplus
+familyVia=OplusNotificationChildrenContainer
+engineReady=1
+runtimeReady=1
+engineInstalled=1
+logEnabled=1
+rootEntry=PRESENT
+section counters
+counter surface=HUD property=arrowExpand applied=1 skipped=0 failed=0 reasons=
+section decisions
+decision seq=1 at=100 label=pinned(true) decision=EXPAND reason=hud-pinned-0ms pkg=io.github.kvmy666.autoexpand hash=@hash@
+end
+[dump-after]
+schema=ae-diag/1
+generated=1795844381000
+truncated=0
+section build
+app=4.0.0
+appCode=40000
+android=16
+sdk=36
+display=CPH2747_16.0.9.400(EX01)
+systemui=16.99.12
+pid=4133
+startedAt=1795844300000
+section runtime
+family=oplus
+familyVia=OplusNotificationChildrenContainer
+engineReady=1
+runtimeReady=1
+engineInstalled=1
+logEnabled=1
+rootEntry=PRESENT
+section counters
+counter surface=HUD property=arrowExpand applied=1 skipped=0 failed=0 reasons=
+section decisions
+decision seq=1 at=100 label=pinned(true) decision=EXPAND reason=hud-pinned-0ms pkg=io.github.kvmy666.autoexpand hash=@hash@
+decision seq=100 at=1500 label=onNotificationUpdated decision=SKIP reason=headsup pkg=io.github.kvmy666.autoexpand hash=@hash@
+decision seq=110 at=1600 label=setHeadsUp decision=UNPINNED reason=hud-end pkg=io.github.kvmy666.autoexpand hash=@hash@
+end
+[log]
+1795844379.830  4133 4133 D AENotif : hud expand pinned key=0|io.github.kvmy666.autoexpand|4000|ae_update_hud|10000 age=0 primitive=arrow
+1795844380.500  4133 4133 D AENotif : notif onNotificationUpdated SKIP reason=headsup key-writes=0 :: skip reason=headsup key=0|io.github.kvmy666.autoexpand|4000|ae_update_hud|10000
