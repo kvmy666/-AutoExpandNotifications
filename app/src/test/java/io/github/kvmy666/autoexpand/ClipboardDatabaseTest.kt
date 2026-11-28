@@ -208,7 +208,8 @@ class ClipboardDatabaseTest {
         val left = d.getAll()
         assertEquals(2, left.size)
         assertTrue("only texts may remain", left.none { it.isImage })
-        assertEquals(listOf("text two", "text one"), left.map { it.text })
+        // same-millisecond inserts tie on timestamp; isolation is the assertion, not order.
+        assertEquals(setOf("text one", "text two"), left.map { it.text }.toSet())
         assertEquals(setOf("img1", "img2"), released.toSet())
     }
 
