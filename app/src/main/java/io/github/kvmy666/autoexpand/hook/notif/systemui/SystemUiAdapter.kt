@@ -375,8 +375,16 @@ class SystemUiAdapter(
             val row = rowForKey(write.key)
             when (write.surface) {
                 CoreSurface.HUD -> when (write.property) {
-                    "arrowExpand" -> if (row != null) expandPinned(row, write.key, toggle = false)
-                    "arrowToggle" -> if (row != null) expandPinned(row, write.key, toggle = true)
+                    "arrowExpand" -> if (row != null) {
+                        expandPinned(row, write.key, toggle = false)
+                    } else {
+                        NotifLog.d { "hud ${write.property} skipped key=${write.key} reason=no-row" }
+                    }
+                    "arrowToggle" -> if (row != null) {
+                        expandPinned(row, write.key, toggle = true)
+                    } else {
+                        NotifLog.d { "hud ${write.property} skipped key=${write.key} reason=no-row" }
+                    }
                     "expandedWhenPinned" -> if (write.value == false) clearExpandedWhenPinned(row, write.key)
                     "replaceEntry" -> NotifLog.d {
                         "hud replace delegated to entry hook key=${write.key} fresh=${write.value}"

@@ -151,6 +151,24 @@ class NotifHooks(private val prefs: PrefsBridge) {
 
     private fun installHeadsUp(cls: Class<*>, core: ExpandEngine) {
         val hook = object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                try {
+                    // A ROM without setPinnedStatus never sends the unpin event. Clear our own
+                    // mExpandedWhenPinned BEFORE setHeadsUp(false) so the OEM's own unpin cannot
+                    // convert it into user-expanded state. On the owner ROM the pin hook exists,
+                    // so this is a no-op there.
+                    if (param.args.getOrNull(0) != false) return
+                    if (pinnedStatusHooked) return
+                    val row = param.thisObject ?: return
+                    val key = adapter.register(row) ?: return
+                    val result = core.handle(CoreEvent.Pinned(key, false))
+                    adapter.execute(result.writes)
+                    logOutcome("pinned(false,fallback)", result)
+                } catch (t: Throwable) {
+                    NotifLog.e("notif setHeadsUp before hook failed: $t")
+                }
+            }
+
             override fun afterHookedMethod(param: MethodHookParam) {
                 try {
                     val up = param.args.getOrNull(0) == true
