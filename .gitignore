@@ -42,3 +42,8 @@ nul
 # leave this machine. Nothing under here is ever committed.
 .local/
 *.db
+
+# Local tooling / session state
+.pm/
+.kilo/
+.vscode/

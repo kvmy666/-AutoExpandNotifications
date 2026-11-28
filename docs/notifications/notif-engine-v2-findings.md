@@ -76,7 +76,7 @@ Occurrences across the baseline session (notification posts, lock/unlock, shade 
 
 Notes:
 
-- **`setSystemExpanded` fires on shade open**, not only on post/set-change as `docs/notifications-ar.md`
+- **`setSystemExpanded` fires on shade open**, not only on post/set-change as `docs/notifications/notifications-ar.md`
   §7.3 claims. A shade swipe with no new notification produced an 8-row burst of `post-expand`.
 - The `onLayout` driver *is* installed (`onLayout` is declared on the row class, verified statically)
   but is heavily suppressed by the shared `aeAutoExpanded` one-shot that `setSystemExpanded` consumes

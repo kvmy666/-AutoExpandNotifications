@@ -5,7 +5,7 @@ Device of record: **OnePlus CPH2747, OxygenOS 16**. Status: **fixed & verified o
 "Refresh", "Add network" and the connected-network icon, with **no resource overlays in play at
 all** (`cmd overlay list` shows every `aeCoui_*` entry as `[ ]`).
 
-**New to this bug?** Read `docs/how-the-color-fix-works.html` first — the same story told as a
+**New to this bug?** Read `docs/color-fix/how-the-color-fix-works.html` first — the same story told as a
 waterfall (requirements → analysis → design → implementation → testing → deployment →
 maintenance), written for someone who has never seen the code.
 
@@ -197,6 +197,6 @@ really the previous RRO being switched back on by the app.
 | `MainActivity.kt` | self-targeted `PREF_CHANGED` so the fix toggle applies live |
 | `hook/SystemColorHook.kt` | SystemUI-only `sysui_type_accent_color` companion (shares `CouiPalette.customAccent`) |
 | `app/src/test/…/CouiPaletteTest.kt` | 10 JVM tests locking the palette, the theme rules and the XML contract |
-| `docs/how-the-color-fix-works.html` | beginner-friendly waterfall walkthrough of the whole investigation |
+| `docs/color-fix/how-the-color-fix-works.html` | beginner-friendly waterfall walkthrough of the whole investigation |
 
 

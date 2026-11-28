@@ -269,7 +269,7 @@ The fix landed first; then the code that only made sense under the *old* theorie
 * **≈250 MB of device dumps deleted** from `.local/syscolor/` (the pulled `Settings.apk` and
   `Calculator2.apk` copies plus two screenshots). The text evidence — `calc-res.txt`,
   `overlays.txt` — is kept; nothing in the repo references any of it, and the dumps are re-pullable.
-* **New doc:** `docs/how-the-color-fix-works.html`, the beginner-friendly waterfall write-up.
+* **New doc:** `docs/color-fix/how-the-color-fix-works.html`, the beginner-friendly waterfall write-up.
 
 Deliberately **not** changed: `SystemColorHook`'s default. The app-side fix treats "pref absent" as
 enabled, the SystemUI companion stays quiet until the pref says otherwise; the header now states that

@@ -1,11 +1,11 @@
 # AutoExpand — Agent Notes
 
-Last updated: 2026-10-25 (device local time)
-Branch: `feat/autoexpand-v4` · last commit: `1ff1756`
+Last updated: 2026-11-28 (device local time)
+Branch: `feat/oem-hook-resolver` · base: `f94ed22` (v4.0.0, versionCode 40000)
 Device: `192.168.100.245:6666` · CPH2747 · Android 16 / SDK 36
-OTA: `CPH2747_11.A.43_0430_202607012229`
+Build: `CPH2747_16.0.9.400(EX01)` · SystemUI `16.99.12`
 
-Read `docs/CHECKPOINT-notif-v4.md` for the long-form resume state. This file records
+Read `docs/archive/CHECKPOINT-notif-v4.md` for the long-form resume state. This file records
 the confirmed Engine 2 HUD causes and the paths that failed, so they are not retried.
 
 ---
@@ -55,6 +55,10 @@ Telegram keys are `g:messages` and `c:0channel_…`; the actual `getGroupKey()` 
 leading pipe. `groupKey.contains("|g:")` never matched, so the veto never ran. The
 final code uses `if (groupKey == null) return`.
 
+**REFUTED 2026-11-28 —** this is wrong as a general statement on the live build: the REV1
+device log prints `grpKey=true` for Telegram/WhatsApp rows, so `ExpandPolicy.belongsToGroup`
+does match `|g:` on those keys. The `c:0channel_…` form remains unmatched (REV1 §1, §4.6).
+
 ### 4. The summary registry gate was too early
 
 `groupSummaryPkgs[pkg] ?: return` returned before the Telegram summary was
@@ -97,6 +101,10 @@ Engine 1's `NotificationExpander` hooks (`addNotification`, `calculateVisibleTyp
 Engine 2. Otherwise they run in parallel and produce the old/duplicate HUD.
 `TweaksHud` must stay absent under Engine 2.
 
+**REFUTED 2026-11-28 —** the E1 `setExpandedWhenPinned` hook binds nothing on the live
+build: the method is ABSENT from SystemUI `16.0.9.400` (see the OEM resolver section), so
+there is no active hook to gate (REV1 §1, §4.2).
+
 ### 8. The HUD container is not a notification
 
 The row key `-2|com.android.systemui|…` is SystemUI's internal HUD container. Skip it
@@ -129,7 +137,7 @@ Cold triggers must not re-expand an older row (`defer not-newest`).
 
 | Attempt | Why it failed |
 |---|---|
-| `groupKey.contains("|g:")` filter | Actual keys are `g:messages` / `c:…`; never matched, veto never ran. |
+| `groupKey.contains("|g:")` filter | Actual keys are `g:messages` / `c:…`; never matched, veto never ran. **REFUTED 2026-11-28 —** live rows print `grpKey=true`, so `|g:` does match some keys; only `c:` remains unmatched (REV1 §1). |
 | `groupSummaryPkgs[pkg] ?: return` gate | Returned before the summary was registered; first stale HUD slipped through. |
 | Per-package monotonic veto | Allowed the wrong row once, then blocked a genuinely new chat after an old one. |
 | 2.5 s / 10 s burst windows | Either let the old follow-up through or suppressed a genuine second chat. |
@@ -144,6 +152,7 @@ Cold triggers must not re-expand an older row (`defer not-newest`).
 | Unquoted `logcat -s AENotif:D …` in one capture | Returned 0 lines. Use quoted `'AENotif:D'` or capture all and grep; the filtered `-s AENotif:D AENotifProbe:D` works. |
 | `builder` / `general` DeepSeek subagents | Intermittent `Bad Request: {"model":"deepseek-v4.1-flash"}`. Denying `rea_*` helped once; `explore-fast` builds/installs reliably. |
 | Main-session `bash` / `background_process` | Denied by the global permission rule; use a subagent for adb/build. |
+| `pkill -f` / `pgrep -f` from a shell whose own command text contains the pattern | Killed the PM shell itself (exit 144). Use a PID file; a bracket pattern like `[k]ilo` is only a fallback. |
 
 ---
 
@@ -215,6 +224,10 @@ Dex findings (all AOSP class paths still exist):
 - `ExpandableNotificationRow`: core members present (`isExpanded(Z)`, `setSystemExpanded`,
   `setUserExpanded` ×2, all expansion fields, content/children fields). `isGroupExpanded` only as
   `isGroupExpanded$1`; `resetUserExpansion` and `setExpandedWhenPinned` **absent**.
+  **REFUTED as a general claim 2026-11-28 —** the live OxygenOS `16.0.9.400` SystemUI does
+  declare `resetUserExpansion` (`.local/corpus/oos16-systemui/16.0.9.400-live`, classes2/4)
+  and the device logs the hook firing; the absence above is specific to this Xiaomi APK
+  (REV1 §1, §4.1).
 - `NotificationChildrenContainer` (stack package) has **no `addNotification`**. Children are added
   through `ExpandableNotificationRow.addChildNotification(ExpandableNotificationRow, int)`.
   Engine 1 hooks that declaration only when no container declares `addNotification` (or OEM is
