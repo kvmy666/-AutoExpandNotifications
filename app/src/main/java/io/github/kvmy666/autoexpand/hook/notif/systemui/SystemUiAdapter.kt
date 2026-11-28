@@ -740,9 +740,9 @@ class SystemUiAdapter(
         val listener = caps.fExpandClickListener?.let { fieldValue(it, row, "mExpandClickListener") }
         val view = row as? View
         // The height/visible-type hooks are installed only when the arrow is not usable
-        // (`installAuxHooks`). Counting a fallback on an arrow-capable build would report an
-        // applied write that never ran.
-        val heightFallback = !caps.arrowCapable &&
+        // (`installAuxHooks`). Legacy arrow-capable builds keep the old false count; on the
+        // A16/17 migration the layout hooks are installed even when the arrow resolves.
+        val heightFallback = (!caps.arrowCapable || caps.identityV2) &&
             (caps.getIntrinsicHeight != null || caps.getPinnedHeadsUpHeight != null)
 
         if (toggle) {
