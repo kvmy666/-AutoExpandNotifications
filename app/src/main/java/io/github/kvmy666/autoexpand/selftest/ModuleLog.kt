@@ -13,15 +13,18 @@ data class LogcatCapture(val ok: Boolean, val reason: String, val lines: List<Lo
  */
 object ModuleLog {
 
-    private const val COMMAND = "logcat -d -v epoch -s AENotif:D AENotifProbe:D AETest:D"
     private val line = Regex("^\\s*(\\d+(?:\\.\\d+)?)\\s+\\d+\\s+\\d+\\s+[VDIWEF]\\s+(\\S+)\\s*:\\s?(.*)$")
 
     fun capture(maxLines: Int = 500, timeoutSeconds: Long = 12): LogcatCapture {
-        val result = RootShell.exec(COMMAND, timeoutSeconds)
-        if (!result.ok && result.output.isBlank()) {
+        // `-t` bounds the read as well as the result: a full 16 MB buffer must not be buffered
+        // in the app process just to keep the last 500 lines.
+        val bound = maxLines.coerceIn(1, 2_000)
+        val command = "logcat -d -t $bound -v epoch -s AENotif:D AENotifProbe:D AETest:D"
+        val result = RootShell.exec(command, timeoutSeconds)
+        val parsed = parse(result.output)
+        if (!result.ok && parsed.isEmpty()) {
             return LogcatCapture(false, "root-unavailable", emptyList())
         }
-        val parsed = parse(result.output)
         if (parsed.isEmpty()) return LogcatCapture(false, "empty-after-parse", emptyList())
         return LogcatCapture(true, "", parsed.takeLast(maxLines))
     }
