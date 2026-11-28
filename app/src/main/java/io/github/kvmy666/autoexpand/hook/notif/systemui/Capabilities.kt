@@ -217,6 +217,81 @@ class Capabilities private constructor(
         return sb.toString()
     }
 
+    /**
+     * The frozen dump view: every piece with its status, the concrete member that resolved, the
+     * names that were tried, and any alternate path that supplied it. No brand gate: this is the
+     * measured truth of the process.
+     */
+    fun diagCapabilities(): List<io.github.kvmy666.autoexpand.hook.notif.diag.CapsRow> =
+        pieces.map { p ->
+            val resolved = resolvedFor(p.name)
+            io.github.kvmy666.autoexpand.hook.notif.diag.CapsRow(
+                name = p.name,
+                required = p.required,
+                present = p.present,
+                resolved = resolved.first,
+                tried = p.triedNames,
+                fallback = resolved.second,
+            )
+        }
+
+    private fun resolvedFor(name: String): Pair<String?, String?> = when (name) {
+        "row" -> rowClass?.name to null
+        "expansionRead" -> (member(isExpandedArg) ?: member(isExpandedNoArg)) to
+            (if (isExpandedArg == null && isExpandedNoArg != null) "isExpanded\$1" else null)
+        "expansionWrite" -> (member(setSystemExpanded) ?: member(setUserExpanded2)
+            ?: member(setUserExpanded1)) to
+            (if (setSystemExpanded == null) "setUserExpanded" else null)
+        "arrowField" -> fExpandClickListener?.name to null
+        "arrowOnClick" -> member(arrowOnClick) to null
+        "setHeadsUp" -> member(setHeadsUp) to null
+        "setPinnedStatus" -> member(setPinnedStatus) to null
+        "pinnedStatus" -> member(pinnedStatusIsPinned) to null
+        "expandedWhenPinnedField" -> fExpandedWhenPinned?.name to null
+        "getIntrinsicHeight" -> member(getIntrinsicHeight) to null
+        "getPinnedHeadsUpHeight" -> member(getPinnedHeadsUpHeight) to
+            (getPinnedHeadsUpHeight?.takeIf { it.parameterTypes.isNotEmpty() }?.let { "shape-match" })
+        "contentView" -> contentViewClass?.name to null
+        "calculateVisibleType" -> member(calculateVisibleType) to null
+        "selectLayout" -> member(selectLayout) to null
+        "isPinned" -> member(isPinned) to null
+        "isChildInGroup" -> member(isChildInGroup) to null
+        "isSummaryWithChildren" -> member(isSummaryWithChildren) to null
+        "isGroupExpanded" -> member(isGroupExpanded) to
+            isGroupExpanded?.name?.takeIf { it.contains("\$1") }?.let { "isGroupExpanded\$1" }
+        "onExpansionChanged" -> member(onExpansionChanged) to null
+        "groupExpansionManager" -> fGroupExpansionManager?.name to null
+        "setGroupExpanded" -> member(setGroupExpanded) to null
+        "presenterOnExpandClicked" -> member(onExpandClicked) to null
+        "showNotification" -> member(showNotification) to null
+        "onEntryAdded" -> member(onEntryAdded) to null
+        "createHeadsUpEntry" -> member(createHeadsUpEntry) to null
+        "removeNotification" -> member(removeNotification) to null
+        "childrenContainer" -> childrenContainerClasses.joinToString(",") { it.name } to null
+        "addNotification" -> member(addNotification) to
+            addNotification?.declaringClass?.name
+                ?.takeIf { it.startsWith("com.oplus.") }?.let { "oplus-override" }
+        "addChildNotification" -> member(addChildNotification) to null
+        "messagingText" -> messagingTextClass?.name to null
+        "setMaxDisplayedLines" -> member(setMaxDisplayedLines) to null
+        "oplusTouchHelper" -> oplusTouchHelperClass?.name to null
+        "activityStarter" -> activityStarterClass?.name to null
+        "groupEntrySummary" -> (member(getGroupSummary) ?: fGroupSummary?.name) to
+            (if (getGroupSummary == null && fGroupSummary != null) "GroupEntry.mSummary" else null)
+        "entryGetParent" -> member(getParent) to null
+        "entryKey" -> member(entryGetKey) to null
+        "entrySbn" -> member(entryGetSbn) to null
+        "sbnKey" -> member(sbnKey) to null
+        "sbnPackage" -> member(sbnPackage) to null
+        "sbnGroupKey" -> member(sbnGroupKey) to null
+        "sbnNotification" -> member(sbnNotification) to null
+        "sbnPostTime" -> member(sbnPostTime) to null
+        else -> null to null
+    }
+
+    private fun member(method: Method?): String? =
+        method?.let { "${it.declaringClass.simpleName}.${it.name}" }
+
     companion object {
         @Volatile private var cached: Capabilities? = null
 

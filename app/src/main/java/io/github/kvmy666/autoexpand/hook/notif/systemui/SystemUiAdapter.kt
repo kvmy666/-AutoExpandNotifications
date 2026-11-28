@@ -19,6 +19,8 @@ import io.github.kvmy666.autoexpand.hook.notif.core.CoreWorld
 import io.github.kvmy666.autoexpand.hook.notif.core.CoreWrite
 import io.github.kvmy666.autoexpand.hook.notif.core.ExpandEngine
 import io.github.kvmy666.autoexpand.hook.notif.core.RowSnapshot
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagRecorder
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagState
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -169,7 +171,15 @@ class SystemUiAdapter(
 
     fun attachEngine(engine: ExpandEngine) {
         this.engine = engine
+        DiagState.adapter = this
     }
+
+    /** The capability object even when a required piece is missing (the dump needs the miss). */
+    fun capabilitiesForDiag(): Capabilities? = if (::caps.isInitialized) caps else Capabilities.peek()
+
+    fun runtimeReadyForDiag(): Boolean = runtimeReady
+
+    fun engineInstalledForDiag(): Boolean = engine != null
 
     /** Re-resolve the context-backed services after `Application.onCreate` captured prefs. */
     fun refreshContext() {
@@ -417,54 +427,92 @@ class SystemUiAdapter(
     ) {
         for (write in writes) {
             val row = rowForKey(write.key)
-            when (write.surface) {
+            val outcome = when (write.surface) {
                 CoreSurface.HUD -> when (write.property) {
                     "arrowExpand" -> if (row != null) {
                         expandPinned(row, write.key, toggle = false)
                     } else {
-                        NotifLog.d { "hud ${write.property} skipped key=${write.key} reason=no-row" }
+                        skipLogged("hud ${write.property}", write.key, "no-row")
                     }
                     "arrowToggle" -> if (row != null) {
                         expandPinned(row, write.key, toggle = true)
                     } else {
-                        NotifLog.d { "hud ${write.property} skipped key=${write.key} reason=no-row" }
+                        skipLogged("hud ${write.property}", write.key, "no-row")
                     }
-                    "expandedWhenPinned" -> if (write.value == false) clearExpandedWhenPinned(row, write.key)
-                    "replaceEntry" -> NotifLog.d {
-                        "hud replace delegated to entry hook key=${write.key} fresh=${write.value}"
+                    "expandedWhenPinned" ->
+                        if (write.value == false) clearExpandedWhenPinned(row, write.key)
+                        else WriteOutcome.applied()
+                    "replaceEntry" -> {
+                        NotifLog.d {
+                            "hud replace delegated to entry hook key=${write.key} fresh=${write.value}"
+                        }
+                        WriteOutcome.applied("entry-hook")
                     }
-                    else -> NotifLog.d { "hud write ignored key=${write.key} property=${write.property}" }
+                    else -> ignoreLogged("hud", write.key, write.property)
                 }
                 CoreSurface.SHADE -> when (write.property) {
                     "isSystemExpanded" -> if (write.value == true) {
                         if (argParam != null) {
                             argParam.args[0] = true
                             NotifLog.d { "shade rewrite setSystemExpanded(false)->true key=${write.key}" }
+                            WriteOutcome.applied("argument")
                         } else {
                             setSystemExpanded(row, true, write.key)
                         }
+                    } else {
+                        WriteOutcome.skipped("value-false")
                     }
                     "userExpansion" -> if (write.value == false) {
                         setUserExpanded(row, false, false, write.key)
+                    } else {
+                        WriteOutcome.skipped("value-true")
                     }
                     "reselectLayout" -> if (row != null) {
                         reselectChildLayout(row, write.key)
                     } else {
-                        NotifLog.d { "group child layout skipped key=${write.key} reason=no-row" }
+                        skipLogged("group child layout", write.key, "no-row")
                     }
-                    else -> NotifLog.d { "shade write ignored key=${write.key} property=${write.property}" }
+                    else -> ignoreLogged("shade", write.key, write.property)
                 }
                 CoreSurface.GROUP -> if (write.property == "groupExpanded") {
                     setGroupExpanded(row, write.value == true, write.key)
+                } else {
+                    ignoreLogged("group", write.key, write.property)
                 }
-                CoreSurface.LS -> NotifLog.d {
-                    "ls allowOnKeyguard marker key=${write.key} (argument only)"
+                CoreSurface.LS -> if (write.value == true) {
+                    NotifLog.d { "ls allowOnKeyguard marker key=${write.key} (argument only)" }
+                    WriteOutcome.applied("argument")
+                } else {
+                    WriteOutcome.skipped("value-false")
                 }
-                CoreSurface.STATE -> NotifLog.d {
-                    "state key=${write.key} property=${write.property} value=${write.value}"
+                CoreSurface.STATE -> {
+                    NotifLog.d { "state key=${write.key} property=${write.property} value=${write.value}" }
+                    WriteOutcome.applied()
                 }
             }
+            record(write, outcome)
         }
+    }
+
+    private fun record(write: CoreWrite, outcome: WriteOutcome) {
+        val surface = write.surface.name
+        when (outcome.status) {
+            WriteStatus.APPLIED -> DiagRecorder.applied(surface, write.property)
+            WriteStatus.SKIPPED -> DiagRecorder.skipped(surface, write.property,
+                outcome.reason.ifBlank { "unspecified" })
+            WriteStatus.FAILED -> DiagRecorder.failed(surface, write.property,
+                outcome.reason.ifBlank { "unknown" })
+        }
+    }
+
+    private fun skipLogged(label: String, key: String, reason: String): WriteOutcome {
+        NotifLog.d { "$label skipped key=$key reason=$reason" }
+        return WriteOutcome.skipped(reason)
+    }
+
+    private fun ignoreLogged(surface: String, key: String, property: String): WriteOutcome {
+        NotifLog.d { "$surface write ignored key=$key property=$property" }
+        return WriteOutcome.skipped("ignored")
     }
 
     /**
@@ -472,27 +520,29 @@ class SystemUiAdapter(
      * banner is already pinned-expanded, because clicking the arrow then collapses it. The
      * auto/HUD path only ever expands, so it requires `!expandedWhenPinned`.
      */
-    private fun expandPinned(row: Any, key: String, toggle: Boolean) {
+    private fun expandPinned(row: Any, key: String, toggle: Boolean): WriteOutcome {
         val snap = snapshot(row)
         val before = snap?.expandedWhenPinned ?: false
         if (snap == null) {
             NotifLog.d { "hud ${verb(toggle)} pinned skipped key=$key reason=no-snapshot" }
-            return
+            return WriteOutcome.skipped("no-snapshot")
         }
         if (!snap.isPinned || (!toggle && snap.expandedWhenPinned)) {
+            val reason = if (!snap.isPinned) "not-pinned" else "already-expanded"
             NotifLog.d {
                 "hud ${verb(toggle)} pinned skipped key=$key " +
                     "reason=pinned=${snap.isPinned} expanded=${snap.expandedWhenPinned}"
             }
-            return
+            return WriteOutcome.skipped(reason)
         }
         if (snap.onKeyguard || snap.isDozing) {
             NotifLog.d { "hud ${verb(toggle)} pinned skipped key=$key reason=keyguard/dozing" }
-            return
+            return WriteOutcome.skipped("keyguard/dozing")
         }
 
         val listener = caps.fExpandClickListener?.let { fieldValue(it, row, "mExpandClickListener") }
         val view = row as? View
+        val heightFallback = caps.getIntrinsicHeight != null || caps.getPinnedHeadsUpHeight != null
 
         if (toggle) {
             // The user gesture may pin the banner open, so it must reach the presenter untouched.
@@ -506,7 +556,7 @@ class SystemUiAdapter(
                 }
                 if (clicked) {
                     logHudPrimitive(key, toggle, before, "arrow")
-                    return
+                    return WriteOutcome.applied("arrow")
                 }
             } else {
                 NotifLog.d { "hud arrow listener unusable key=$key — trying view id" }
@@ -517,7 +567,7 @@ class SystemUiAdapter(
                 try {
                     button.performClick()
                     logHudPrimitive(key, toggle, before, "viewid")
-                    return
+                    return WriteOutcome.applied("viewid")
                 } catch (t: Throwable) {
                     NotifLog.e("hud view-id arrow click failed key=$key: $t")
                 }
@@ -528,7 +578,8 @@ class SystemUiAdapter(
                 "hud toggle pinned key=$key expandedWhenPinned=$before primitive=height " +
                     "reason=arrow-unavailable"
             )
-            return
+            if (heightFallback) DiagRecorder.applied(CoreSurface.HUD.name, "arrowFallback")
+            return WriteOutcome.skipped("arrow-unavailable")
         }
 
         // Auto/HUD write. Clicking the arrow without suppressing its presenter tail would cancel
@@ -546,7 +597,7 @@ class SystemUiAdapter(
                 }
                 if (clicked) {
                     logHudPrimitive(key, toggle, before, "arrow")
-                    return
+                    return WriteOutcome.applied("arrow")
                 }
             } else {
                 NotifLog.d { "hud arrow listener unusable key=$key — trying view id" }
@@ -557,7 +608,7 @@ class SystemUiAdapter(
                 try {
                     HudWriteScope.suppressPresenter { button.performClick() }
                     logHudPrimitive(key, toggle, before, "viewid")
-                    return
+                    return WriteOutcome.applied("viewid")
                 } catch (t: Throwable) {
                     NotifLog.e("hud view-id arrow click failed key=$key: $t")
                 }
@@ -565,14 +616,17 @@ class SystemUiAdapter(
 
             fallbackKey = key
             NotifLog.i("hud expand pinned key=$key age=0 primitive=height reason=arrow-unavailable")
-            return
+            if (heightFallback) DiagRecorder.applied(CoreSurface.HUD.name, "arrowFallback")
+            return WriteOutcome.skipped("arrow-unavailable")
         }
 
         // Without the presenter hook the arrow would make the banner sticky. Write the row's
         // pinned state directly instead: field, listener, notifyHeightChanged — no presenter.
-        if (expandPinnedState(row, key, before)) return
+        if (expandPinnedState(row, key, before)) return WriteOutcome.applied("pinned-state")
         fallbackKey = key
         NotifLog.i("hud expand pinned key=$key age=0 primitive=height reason=pinned-state-unavailable")
+        if (heightFallback) DiagRecorder.applied(CoreSurface.HUD.name, "arrowFallback")
+        return WriteOutcome.skipped("pinned-state-unavailable")
     }
 
     private fun clickArrow(listener: Any, view: View) {
@@ -676,38 +730,42 @@ class SystemUiAdapter(
         }
     }
 
-    private fun clearExpandedWhenPinned(row: Any?, key: String) {
+    private fun clearExpandedWhenPinned(row: Any?, key: String): WriteOutcome {
         if (fallbackKey == key) fallbackKey = null
         val field = caps.fExpandedWhenPinned ?: run {
             NotifLog.d { "hud clear pinned skipped key=$key reason=mExpandedWhenPinned missing" }
-            return
+            return WriteOutcome.skipped("field-missing")
         }
         if (row == null) {
             NotifLog.d { "hud clear pinned skipped key=$key reason=no-row" }
-            return
+            return WriteOutcome.skipped("no-row")
         }
-        try {
+        return try {
             field.setBoolean(row, false)
             NotifLog.d { "hud clear pinned key=$key" }
+            WriteOutcome.applied()
         } catch (t: Throwable) {
             NotifLog.e("hud clear pinned failed key=$key: $t")
+            WriteOutcome.failed(t.javaClass.simpleName)
         }
     }
 
-    private fun setSystemExpanded(row: Any?, value: Boolean, key: String) {
+    private fun setSystemExpanded(row: Any?, value: Boolean, key: String): WriteOutcome {
         val method = caps.setSystemExpanded ?: run {
             NotifLog.d { "shade isSystemExpanded skipped key=$key reason=setter missing" }
-            return
+            return WriteOutcome.skipped("setter-missing")
         }
         if (row == null) {
             NotifLog.d { "shade isSystemExpanded skipped key=$key reason=no-row" }
-            return
+            return WriteOutcome.skipped("no-row")
         }
-        try {
+        return try {
             method.invoke(row, value)
             NotifLog.d { "shade isSystemExpanded=$value key=$key" }
+            WriteOutcome.applied()
         } catch (t: Throwable) {
             NotifLog.e("shade setSystemExpanded failed key=$key: $t")
+            WriteOutcome.failed(t.javaClass.simpleName)
         }
     }
 
@@ -718,18 +776,18 @@ class SystemUiAdapter(
      * The native setter already re-selects internally, so this is not repeated for a
      * `setSystemExpanded` write.
      */
-    private fun reselectChildLayout(row: Any, key: String) {
+    private fun reselectChildLayout(row: Any, key: String): WriteOutcome {
         val select = caps.selectLayout ?: run {
             logOnce("group.childLayout.select") {
                 "group child layout skipped key=$key reason=selectLayout missing"
             }
-            return
+            return WriteOutcome.skipped("selectLayout-missing")
         }
         val field = caps.fPrivateLayout ?: run {
             logOnce("group.childLayout.field") {
                 "group child layout skipped key=$key reason=mPrivateLayout missing"
             }
-            return
+            return WriteOutcome.skipped("layout-field-missing")
         }
         if (!callBool(caps.isChildInGroup, row)) {
             // The row reports false during the group re-parent window — the exact frame this
@@ -741,42 +799,51 @@ class SystemUiAdapter(
             logOnce("group.childLayout.content:$key") {
                 "group child layout skipped key=$key reason=no-content"
             }
-            return
+            return WriteOutcome.skipped("no-content")
         }
-        try {
+        return try {
             select.invoke(content, false, true)
             NotifLog.d { "group child layout key=$key selectLayout" }
+            WriteOutcome.applied()
         } catch (t: Throwable) {
             NotifLog.e("group child layout reselect failed key=$key: $t")
+            WriteOutcome.failed(t.javaClass.simpleName)
         }
     }
 
-    private fun setUserExpanded(row: Any?, value: Boolean, allowChildren: Boolean, key: String) {
+    private fun setUserExpanded(
+        row: Any?,
+        value: Boolean,
+        allowChildren: Boolean,
+        key: String,
+    ): WriteOutcome {
         if (row == null) {
             NotifLog.d { "shade userExpansion skipped key=$key reason=no-row" }
-            return
+            return WriteOutcome.skipped("no-row")
         }
         val two = caps.setUserExpanded2
         val one = caps.setUserExpanded1
-        try {
+        return try {
             when {
                 two != null -> two.invoke(row, value, allowChildren)
                 one != null -> one.invoke(row, value)
                 else -> {
                     NotifLog.d { "shade userExpansion skipped key=$key reason=setter missing" }
-                    return
+                    return WriteOutcome.skipped("setter-missing")
                 }
             }
             NotifLog.d { "shade userExpansion=$value key=$key" }
+            WriteOutcome.applied()
         } catch (t: Throwable) {
             NotifLog.e("shade setUserExpanded failed key=$key: $t")
+            WriteOutcome.failed(t.javaClass.simpleName)
         }
     }
 
-    private fun setGroupExpanded(row: Any?, expanded: Boolean, key: String) {
+    private fun setGroupExpanded(row: Any?, expanded: Boolean, key: String): WriteOutcome {
         if (row == null) {
             NotifLog.d { "group write skipped key=$key reason=no-row" }
-            return
+            return WriteOutcome.skipped("no-row")
         }
         val entry = entryOf(row)
         val manager = caps.fGroupExpansionManager?.let { fieldValue(it, row, "mGroupExpansionManager") }
@@ -786,8 +853,7 @@ class SystemUiAdapter(
                 "group setter fallback key=$key reason=entry=${entry != null} " +
                     "manager=${manager != null} method=${method != null} allowChildren=true"
             }
-            setUserExpanded(row, expanded, true, key)
-            return
+            return fallbackGroupExpanded(row, expanded, key)
         }
         val wasExpanded = callBool(caps.isGroupExpanded, row)
         try {
@@ -795,15 +861,14 @@ class SystemUiAdapter(
             NotifLog.d { "group setter key=$key expanded=$expanded" }
         } catch (t: Throwable) {
             NotifLog.e("group setter failed key=$key: $t")
-            setUserExpanded(row, expanded, true, key)
-            return
+            return fallbackGroupExpanded(row, expanded, key)
         }
         // The manager can refuse a collapse (its live one-child guard) without throwing, so the
         // requested value is not proof the group moved. Read the actual state back.
         val nowExpanded = callBool(caps.isGroupExpanded, row)
         if (nowExpanded == wasExpanded) {
             NotifLog.d { "group setter no-state-change key=$key requested=$expanded" }
-            return
+            return WriteOutcome.skipped("no-state-change")
         }
         // Mirrors the native user-open path: the summary setter calls
         // onExpansionChanged(true, wasGroupExpanded) after the manager write. The fallback
@@ -813,14 +878,22 @@ class SystemUiAdapter(
             logOnce("group.onExpansionChanged.missing") {
                 "group onExpansionChanged missing key=$key was=$wasExpanded now=$nowExpanded"
             }
-            return
+            return WriteOutcome.applied("no-onExpansionChanged")
         }
-        try {
+        return try {
             native.invoke(row, true, wasExpanded)
             NotifLog.d { "group onExpansionChanged key=$key was=$wasExpanded now=$nowExpanded" }
+            WriteOutcome.applied()
         } catch (t: Throwable) {
             NotifLog.e("group onExpansionChanged failed key=$key: $t")
+            WriteOutcome.applied("onExpansionChanged-failed")
         }
+    }
+
+    private fun fallbackGroupExpanded(row: Any, expanded: Boolean, key: String): WriteOutcome {
+        val outcome = setUserExpanded(row, expanded, true, key)
+        return if (outcome.status == WriteStatus.APPLIED) WriteOutcome.applied("user-fallback")
+        else outcome
     }
 
     // ── auxiliary hooks ──────────────────────────────────────────────────────

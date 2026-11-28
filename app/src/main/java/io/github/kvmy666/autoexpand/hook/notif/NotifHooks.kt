@@ -1,5 +1,6 @@
 package io.github.kvmy666.autoexpand.hook.notif
 
+import android.os.SystemClock
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.kvmy666.autoexpand.hook.PrefsBridge
@@ -9,6 +10,8 @@ import io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent
 import io.github.kvmy666.autoexpand.hook.notif.core.CoreResult
 import io.github.kvmy666.autoexpand.hook.notif.core.CoreSurface
 import io.github.kvmy666.autoexpand.hook.notif.core.ExpandEngine
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagProbe
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagRecorder
 import io.github.kvmy666.autoexpand.hook.notif.systemui.SystemUiAdapter
 
 /**
@@ -81,6 +84,9 @@ class NotifHooks(private val prefs: PrefsBridge) {
      */
     fun onPrefsReady() {
         adapter.refreshContext()
+        // The diagnostic receiver needs the process context; install it even when the engine
+        // itself failed, because the dump is how the report explains that failure.
+        prefs.appContext?.let { DiagProbe.install(it) }
         if (engine == null) {
             val lpparam = loadParam
             if (lpparam != null) {
@@ -321,6 +327,17 @@ class NotifHooks(private val prefs: PrefsBridge) {
      */
     private fun logLsOnce(key: String, result: CoreResult, flip: Boolean) {
         val decision = result.decision
+        // R5 decision ring: keep recording the rare READ_REWRITTEN answer on this hot path while
+        // R4C's throttle only trims the NotifLog line. SKIPs would defeat the throttle.
+        if (decision == CoreDecision.READ_REWRITTEN) {
+            DiagRecorder.decision(
+                label = "isExpanded(false)",
+                decision = decision.name,
+                reason = result.reason,
+                key = key,
+                atMs = SystemClock.elapsedRealtime(),
+            )
+        }
         if (key == lsLoggedKey && decision == lsLoggedDecision) {
             lsRepeats++
             if (lsRepeats % 1000 == 0) {
@@ -391,9 +408,27 @@ class NotifHooks(private val prefs: PrefsBridge) {
     }
 
     private fun logOutcome(label: String, result: CoreResult) {
+        // `isExpanded(boolean)` runs on every measure/scroll pass. Recording its SKIPs would put a
+        // hash + ring write on that hot path; only the rare READ_REWRITTEN answer is worth it.
+        val interesting = label != "isExpanded(false)" ||
+            result.decision == CoreDecision.READ_REWRITTEN
+        if (interesting) {
+            val key = KEY_IN_LOG.find(result.logLine)?.groupValues?.get(1) ?: "unknown"
+            DiagRecorder.decision(
+                label = label,
+                decision = result.decision.name,
+                reason = result.reason,
+                key = key,
+                atMs = SystemClock.elapsedRealtime(),
+            )
+        }
         NotifLog.d {
             "notif $label ${result.decision} reason=${result.reason} key-writes=${result.writes.size} " +
                 ":: ${result.logLine}"
         }
+    }
+
+    private companion object {
+        val KEY_IN_LOG = Regex("key=(\\S+)")
     }
 }

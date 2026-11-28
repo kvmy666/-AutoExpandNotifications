@@ -13,6 +13,15 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+// Relay placeholders: empty in the committed tree, supplied by gradle properties / env at build
+// time. The bot token is a Worker secret and is never a BuildConfig field.
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+val relayUrl = (project.findProperty("RELAY_URL") as String?)
+    ?: System.getenv("RELAY_URL").orEmpty()
+val relayKey = (project.findProperty("RELAY_KEY") as String?)
+    ?: System.getenv("RELAY_KEY").orEmpty()
+
 android {
     namespace = "io.github.kvmy666.autoexpand"
     compileSdk = 36
@@ -23,6 +32,8 @@ android {
         targetSdk = 36
         versionCode = 40000
         versionName = "4.0.0"
+        buildConfigField("String", "RELAY_URL", buildConfigString(relayUrl))
+        buildConfigField("String", "RELAY_KEY", buildConfigString(relayKey))
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -112,6 +123,12 @@ dependencies {
     // Bytecode fallback for OEM ROMs that rename the row/HUD classes. Only initialized when
     // exact-name resolution fails, so the measured OxygenOS path never pays its cost.
     implementation(libs.dexkit)
+
+    // One consented pulse at opt-in, then every 24 h; network + battery-not-low constraints.
+    // Pin the cached lifecycle-service line: work-runtime 2.10 requests 2.8.3, which is not in
+    // this machine's Gradle cache, while 2.8.7 is. Same API, no runtime change.
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-service:2.8.7")
 
     // JVM unit tests. Robolectric supplies a real SQLite for ClipboardDatabase; the
     // policy tests need none of it and run on plain JUnit.

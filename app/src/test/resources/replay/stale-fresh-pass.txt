@@ -1,0 +1,39 @@
+# fixture=stale-fresh-pass
+# source=.pm/ref/live-ae.log HUD replace lines, AGENTS.md stale-sibling fix (sanitized: package + id only)
+# scenario=hud-stale-fresh
+# expect=PASS
+# keys=0|io.github.kvmy666.autoexpand|4030|null|10000,0|io.github.kvmy666.autoexpand|4031|null|10000,0|io.github.kvmy666.autoexpand|4032|null|10000
+# primary=0|io.github.kvmy666.autoexpand|4031|null|10000
+# summary=0|io.github.kvmy666.autoexpand|4032|null|10000
+# contains=fresh
+[dump-after]
+schema=ae-diag/1
+generated=1795830001000
+truncated=0
+section build
+app=4.0.0
+appCode=40000
+android=16
+sdk=36
+display=CPH2747_16.0.9.400(EX01)
+systemui=16.99.12
+pid=4133
+startedAt=1795829900000
+section runtime
+family=oplus
+familyVia=OplusNotificationChildrenContainer
+engineReady=1
+runtimeReady=1
+engineInstalled=1
+logEnabled=1
+rootEntry=PRESENT
+section counters
+counter surface=HUD property=replaceEntry applied=1 skipped=0 failed=0 reasons=
+counter surface=HUD property=arrowExpand applied=1 skipped=0 failed=0 reasons=
+section decisions
+decision seq=1 at=100 label=showNotification decision=REPLACE reason=replace stale pkg=io.github.kvmy666.autoexpand hash=@stale@
+decision seq=2 at=110 label=pinned(true) decision=EXPAND reason=hud-pinned-0ms pkg=io.github.kvmy666.autoexpand hash=@fresh@
+end
+[log]
+1795830000.100  4133 4133 D AENotif : v2 HUD replace stale key=0|io.github.kvmy666.autoexpand|4030|null|10000 fresh=0|io.github.kvmy666.autoexpand|4031|null|10000
+1795830000.110  4133 4133 D AENotif : hud expand pinned age=0 key=0|io.github.kvmy666.autoexpand|4031|null|10000
