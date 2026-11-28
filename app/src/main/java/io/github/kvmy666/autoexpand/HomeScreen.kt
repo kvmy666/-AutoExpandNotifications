@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,8 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.kvmy666.autoexpand.ui.components.AnimatedIcon
 import io.github.kvmy666.autoexpand.ui.components.AppButton
@@ -43,8 +46,8 @@ import io.github.kvmy666.autoexpand.ui.components.AppRow
 import io.github.kvmy666.autoexpand.ui.components.AppText
 import io.github.kvmy666.autoexpand.ui.components.Chevron
 import io.github.kvmy666.autoexpand.ui.components.Hairline
-import io.github.kvmy666.autoexpand.ui.components.SectionLabel as AppSectionLabel
 import io.github.kvmy666.autoexpand.ui.theme.AppTheme
+import io.github.kvmy666.autoexpand.ui.theme.ProvideAreaAccent
 
 // =============================================================================
 // Home Screen — a flat, rule-based index of the module's surfaces.
@@ -74,143 +77,155 @@ internal fun HomeScreen(
         SupportDialog(context) { showSupportDialog = false }
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-    ) {
-        item {
-            Hero(isActive = isActive, rootAvailable = rootAvailable)
-        }
+    ProvideAreaAccent(colors.accentGuide) {
+        LazyColumn(
+            modifier = modifier
+                .fillMaxSize()
+                .background(colors.bg)
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        ) {
+            item {
+                Hero(isActive = isActive, rootAvailable = rootAvailable)
+            }
 
-        item {
-            Spacer(Modifier.height(28.dp))
-            AppSectionLabel("SURFACES")
-            Spacer(Modifier.height(4.dp))
-        }
-        item {
-            SurfaceRow(
-                asset = "bell.json",
-                title = "Notifications",
-                description = "Auto-expand in shade, heads-up and lock screen",
-                enabled = shadeEnabled,
-                tag = "home_notifications",
-                onClick = { onNavigate("notifications") },
-            )
-        }
-        item {
-            SurfaceRow(
-                asset = "keyboard.json",
-                title = "Keyboard",
-                description = "Clipboard, shortcuts and cursor tools in Gboard",
-                enabled = kbEnhancerEnabled,
-                tag = "home_keyboard",
-                onClick = { onNavigate("keyboard") },
-            )
-        }
-        item {
-            SurfaceRow(
-                asset = "screenshot.json",
-                title = "Snapper",
-                description = "Pin cropped screenshots on screen",
-                enabled = snapperMasterEnabled,
-                tag = "home_snapper",
-                onClick = { onNavigate("snapper") },
-            )
-        }
-        item {
-            SurfaceRow(
-                asset = "tap.json",
-                title = "Status Bar",
-                description = "Tap the status bar to trigger quick actions",
-                enabled = zonesEnabled,
-                tag = "home_zones",
-                onClick = { onNavigate("zones") },
-            )
-        }
-        item {
-            SurfaceRow(
-                asset = "sliders.json",
-                title = "System Behaviour",
-                description = "Back gesture haptic, keep screen on",
-                enabled = systemBehaviorEnabled,
-                tag = "home_system",
-                onClick = { onNavigate("system") },
-            )
-        }
-
-        item {
-            Spacer(Modifier.height(28.dp))
-            AppSectionLabel("REPORT & SUPPORT")
-            Spacer(Modifier.height(4.dp))
-        }
-        item {
-            ActionRow(
-                asset = "report-problem.json",
-                title = "Report",
-                description = "Run checks and open a ticket",
-                tag = "home_report",
-                onClick = { onNavigate("report") },
-            )
-        }
-        item {
-            ActionRow(
-                asset = "heart.json",
-                title = "Support",
-                description = "Help keep the module maintained",
-                onClick = { showSupportDialog = true },
-            )
-        }
-        item {
-            ActionRow(
-                asset = "star.json",
-                title = "GitHub",
-                description = "Star the repository",
-                onClick = { context.openUrl(GITHUB_URL) },
-            )
-        }
-        item {
-            ActionRow(
-                asset = "send.json",
-                title = "Telegram",
-                description = "Join the group",
-                onClick = { context.openTelegram() },
-            )
-        }
-
-        if (BuildConfig.DEBUG) {
             item {
                 Spacer(Modifier.height(28.dp))
-                AppSectionLabel("DEBUG")
+                SectionLabel(stringResource(R.string.home_section_areas))
+                Spacer(Modifier.height(4.dp))
+            }
+            item {
+                SurfaceRow(
+                    asset = "bell.json",
+                    title = stringResource(R.string.home_notifications_title),
+                    description = stringResource(R.string.home_notifications_desc),
+                    accent = colors.accentNotifications,
+                    enabled = shadeEnabled,
+                    tag = "home_notifications",
+                    onClick = { onNavigate("notifications") },
+                )
+            }
+            item {
+                SurfaceRow(
+                    asset = "keyboard.json",
+                    title = stringResource(R.string.home_keyboard_title),
+                    description = stringResource(R.string.home_keyboard_desc),
+                    accent = colors.accentKeyboard,
+                    enabled = kbEnhancerEnabled,
+                    tag = "home_keyboard",
+                    onClick = { onNavigate("keyboard") },
+                )
+            }
+            item {
+                SurfaceRow(
+                    asset = "screenshot.json",
+                    title = stringResource(R.string.home_snapper_title),
+                    description = stringResource(R.string.home_snapper_desc),
+                    accent = colors.accentScreenshots,
+                    enabled = snapperMasterEnabled,
+                    tag = "home_snapper",
+                    onClick = { onNavigate("snapper") },
+                )
+            }
+            item {
+                SurfaceRow(
+                    asset = "tap.json",
+                    title = stringResource(R.string.home_zones_title),
+                    description = stringResource(R.string.home_zones_desc),
+                    accent = colors.accentZones,
+                    enabled = zonesEnabled,
+                    tag = "home_zones",
+                    onClick = { onNavigate("zones") },
+                )
+            }
+            item {
+                SurfaceRow(
+                    asset = "sliders.json",
+                    title = stringResource(R.string.home_system_title),
+                    description = stringResource(R.string.home_system_desc),
+                    accent = colors.accentSystem,
+                    enabled = systemBehaviorEnabled,
+                    tag = "home_system",
+                    onClick = { onNavigate("system") },
+                )
+            }
+
+            item {
+                Spacer(Modifier.height(28.dp))
+                SectionLabel(stringResource(R.string.home_section_help))
                 Spacer(Modifier.height(4.dp))
             }
             item {
                 ActionRow(
-                    asset = "lab-flask.json",
-                    title = "Testing",
-                    description = "Send test notifications, restart SystemUI, toggle the probe",
-                    tag = "home_testing",
-                    onClick = { onNavigate("testing") },
+                    asset = "report-problem.json",
+                    title = stringResource(R.string.home_report_title),
+                    description = stringResource(R.string.home_report_desc),
+                    accent = colors.accentReport,
+                    tag = "home_report",
+                    onClick = { onNavigate("report") },
                 )
             }
             item {
-                Spacer(Modifier.height(16.dp))
-                DebugCard()
+                ActionRow(
+                    asset = "heart.json",
+                    title = stringResource(R.string.home_support_title),
+                    description = stringResource(R.string.home_support_desc),
+                    accent = colors.accentGuide,
+                    onClick = { showSupportDialog = true },
+                )
             }
-        }
+            item {
+                ActionRow(
+                    asset = "star.json",
+                    title = stringResource(R.string.home_github_title),
+                    description = stringResource(R.string.home_github_desc),
+                    accent = colors.accentGuide,
+                    onClick = { context.openUrl(GITHUB_URL) },
+                )
+            }
+            item {
+                ActionRow(
+                    asset = "send.json",
+                    title = stringResource(R.string.home_telegram_title),
+                    description = stringResource(R.string.home_telegram_desc),
+                    accent = colors.accentGuide,
+                    onClick = { context.openTelegram() },
+                )
+            }
 
-        item {
-            Spacer(Modifier.height(32.dp))
-            Hairline()
-            Spacer(Modifier.height(16.dp))
-            AppText(
-                "v4.0.0 · Local only. No analytics.",
-                style = AppTheme.type.label,
-                color = colors.muted,
-            )
-            Spacer(Modifier.height(8.dp))
+            if (BuildConfig.DEBUG) {
+                item {
+                    Spacer(Modifier.height(28.dp))
+                    SectionLabel(stringResource(R.string.home_section_debug))
+                    Spacer(Modifier.height(4.dp))
+                }
+                item {
+                    ActionRow(
+                        asset = "lab-flask.json",
+                        title = stringResource(R.string.home_testing_title),
+                        description = stringResource(R.string.home_testing_desc),
+                        accent = colors.accentGuide,
+                        tag = "home_testing",
+                        onClick = { onNavigate("testing") },
+                    )
+                }
+                item {
+                    Spacer(Modifier.height(16.dp))
+                    DebugCard()
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(32.dp))
+                Hairline()
+                Spacer(Modifier.height(16.dp))
+                AppText(
+                    stringResource(R.string.home_version),
+                    style = AppTheme.type.label,
+                    color = colors.muted,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
         }
     }
 }
@@ -223,22 +238,23 @@ private fun Hero(isActive: Boolean, rootAvailable: Boolean) {
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            AppText("AUTOEXPAND", style = AppTheme.type.label, color = colors.muted)
-            AppText("SYSTEM UI", style = AppTheme.type.label, color = colors.muted)
+            AppText(
+                stringResource(R.string.hero_label_left),
+                style = AppTheme.type.label,
+                color = colors.muted,
+            )
+            AppText(
+                stringResource(R.string.hero_label_right),
+                style = AppTheme.type.label,
+                color = colors.muted,
+            )
         }
         Spacer(Modifier.height(14.dp))
         AppText(
-            "Notifications, unfolded.",
+            stringResource(R.string.hero_title),
             style = AppTheme.type.display,
             color = colors.ink,
             maxLines = 2,
-        )
-        Spacer(Modifier.height(14.dp))
-        AppText(
-            "Expand bundles in the shade, keep heads-up banners readable, and make the " +
-                "lock screen behave. Everything stays on this device.",
-            style = AppTheme.type.body,
-            color = colors.muted,
         )
         Spacer(Modifier.height(18.dp))
         Row(
@@ -249,15 +265,20 @@ private fun Hero(isActive: Boolean, rootAvailable: Boolean) {
                 Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(if (isActive) colors.ink else colors.faint),
+                    .background(if (isActive) colors.statusWorking else colors.statusError),
             )
             AppText(
-                if (isActive) "Module active" else "Module inactive",
+                stringResource(
+                    if (isActive) R.string.hero_status_active else R.string.hero_status_inactive,
+                ),
                 style = AppTheme.type.bodySmall,
                 color = colors.ink,
             )
+        }
+        if (!isActive) {
+            Spacer(Modifier.height(6.dp))
             AppText(
-                "LSPosed · SystemUI",
+                stringResource(R.string.module_inactive_hint),
                 style = AppTheme.type.bodySmall,
                 color = colors.muted,
             )
@@ -267,17 +288,15 @@ private fun Hero(isActive: Boolean, rootAvailable: Boolean) {
             AppPanel {
                 Column(Modifier.padding(vertical = 14.dp)) {
                     AppText(
-                        "Root access not detected",
+                        stringResource(R.string.root_title),
                         style = AppTheme.type.headline,
                         color = colors.ink,
                     )
                     Spacer(Modifier.height(6.dp))
                     AppText(
-                        "Some features need root: zone gestures, screenshot capture and the " +
-                            "lock-screen path. Grant root and reopen the app.",
+                        stringResource(R.string.root_desc),
                         style = AppTheme.type.bodySmall,
                         color = colors.muted,
-                        maxLines = 2,
                     )
                 }
             }
@@ -290,6 +309,7 @@ private fun SurfaceRow(
     asset: String,
     title: String,
     description: String,
+    accent: Color,
     enabled: Boolean,
     onClick: () -> Unit,
     tag: String? = null,
@@ -300,21 +320,12 @@ private fun SurfaceRow(
         title = title,
         modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
         description = description,
-        leading = {
-            AnimatedIcon(
-                asset = asset,
-                modifier = Modifier
-                    .size(28.dp)
-                    .clickable { replay++ },
-                replayKey = replay,
-                tint = AppTheme.colors.ink,
-            )
-        },
+        leading = { AreaIcon(asset = asset, accent = accent, replay = replay, onReplay = { replay++ }) },
         trailing = {
             AppText(
-                if (enabled) "On" else "Off",
+                stringResource(if (enabled) R.string.common_on else R.string.common_off),
                 style = AppTheme.type.label,
-                color = AppTheme.colors.muted,
+                color = if (enabled) accent else AppTheme.colors.muted,
             )
         },
         onClick = {
@@ -329,6 +340,7 @@ private fun ActionRow(
     asset: String,
     title: String,
     description: String,
+    accent: Color,
     onClick: () -> Unit,
     tag: String? = null,
 ) {
@@ -338,22 +350,40 @@ private fun ActionRow(
         title = title,
         modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
         description = description,
-        leading = {
-            AnimatedIcon(
-                asset = asset,
-                modifier = Modifier
-                    .size(28.dp)
-                    .clickable { replay++ },
-                replayKey = replay,
-                tint = AppTheme.colors.ink,
-            )
-        },
+        leading = { AreaIcon(asset = asset, accent = accent, replay = replay, onReplay = { replay++ }) },
         trailing = { Chevron() },
         onClick = {
             replay++
             onClick()
         },
     )
+}
+
+/** A rounded tile in the area colour, so the eye can find the area without reading. */
+@Composable
+private fun AreaIcon(
+    asset: String,
+    accent: Color,
+    replay: Int,
+    onReplay: () -> Unit,
+) {
+    val colors = AppTheme.colors
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(accent.copy(alpha = if (colors.isDark) 0.16f else 0.10f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedIcon(
+            asset = asset,
+            modifier = Modifier
+                .size(22.dp)
+                .clickable(onClick = onReplay),
+            replayKey = replay,
+            tint = accent,
+        )
+    }
 }
 
 @Composable
@@ -364,23 +394,23 @@ private fun SupportDialog(context: Context, onDismiss: () -> Unit) {
         context.openUrl("https://paypal.me/kroomfahd/$amount")
     }
     AppDialog(
-        title = "Buy me a coffee",
+        title = stringResource(R.string.support_title),
         onDismiss = onDismiss,
-        dismissLabel = "Close",
-        body = "Pick an amount — opens PayPal.",
+        dismissLabel = stringResource(R.string.common_close),
+        body = stringResource(R.string.support_body),
     ) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppButton(
-                label = "$1.99",
+                label = stringResource(R.string.support_amount_1),
                 onClick = { openPayPal("1.99") },
                 modifier = Modifier.weight(1f),
                 variant = AppButtonVariant.Outline,
             )
             AppButton(
-                label = "$5",
+                label = stringResource(R.string.support_amount_2),
                 onClick = { openPayPal("5") },
                 modifier = Modifier.weight(1f),
                 variant = AppButtonVariant.Outline,
@@ -391,30 +421,34 @@ private fun SupportDialog(context: Context, onDismiss: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppButton(
-                label = "$10",
+                label = stringResource(R.string.support_amount_3),
                 onClick = { openPayPal("10") },
                 modifier = Modifier.weight(1f),
                 variant = AppButtonVariant.Outline,
             )
             AppButton(
-                label = "$20",
+                label = stringResource(R.string.support_amount_4),
                 onClick = { openPayPal("20") },
                 modifier = Modifier.weight(1f),
                 variant = AppButtonVariant.Outline,
             )
         }
         AppText(
-            "Or send via username:",
+            stringResource(R.string.support_or_username),
             style = AppTheme.type.bodySmall,
             color = colors.muted,
         )
         AppButton(
-            label = "@kroomfahd — tap to copy",
+            label = stringResource(R.string.support_username),
             onClick = {
                 val clipboard =
                     context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("username", "@kroomfahd"))
-                Toast.makeText(context, "Copied @kroomfahd", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.support_copied),
+                    Toast.LENGTH_SHORT,
+                ).show()
             },
             modifier = Modifier.fillMaxWidth(),
             variant = AppButtonVariant.Outline,

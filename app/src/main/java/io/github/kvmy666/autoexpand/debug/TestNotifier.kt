@@ -69,68 +69,68 @@ object TestNotifier {
 
     enum class Kind(val label: String, val description: String) {
         BigText(
-            "Big text",
-            "Single notification with a long collapsible body"
+            "Long message",
+            "One notification with a long body."
         ),
         Messaging(
-            "Messaging style",
-            "MessagingStyle, like a chat app — the common real-world case"
+            "Chat message",
+            "Looks like a chat app."
         ),
         Inbox(
-            "Inbox style",
-            "InboxStyle with five lines"
+            "List message",
+            "Five short lines."
         ),
         LongText(
-            "Very long text",
-            "Checks the heads-up max-lines clamp"
+            "Very long message",
+            "Checks the pop-up line limit."
         ),
         Group(
-            "Group (summary + 2 children)",
-            "Explicit group key — the legacy grouped-notification path"
+            "Group of 3",
+            "A summary and two messages."
         ),
         StaleThenFresh(
-            "Stale sibling + fresh child",
-            "Old child stays in the shade, a new one arrives — the OxygenOS regression case"
+            "Old and new message",
+            "A new message arrives in an old group."
         ),
         AutoGroupFlood(
-            "5 singles (auto-group test)",
-            "Five ungrouped notifications. If the ROM still auto-bundles, a summary row appears"
+            "Five messages",
+            "Checks if the phone groups them."
         ),
         Silent(
-            "Silent (shade only)",
-            "Low importance — lands in the shade with no heads-up banner"
+            "Quiet message",
+            "No pop-up. Shade only."
         ),
         LoneGroupChild(
-            "Lone group child (no summary)",
-            "Group key set but no summary posted — Instagram's shape. Renders as a plain single"
+            "One group message",
+            "A group with one message and no summary."
         ),
         HeadsUpSingle(
-            "Heads-up single (BigText)",
-            "Explicit HIGH channel BigText — the 0 ms HUD-expansion case"
+            "Pop-up message",
+            "A long message that opens at once."
         ),
         UpdateDuringHud(
-            "Update during HUD (same key)",
-            "Posts a tagged notification, then re-posts the same tag/id after 500 ms"
+            "Message update",
+            "The same message changes while open."
         ),
         GroupSummaryFirst(
-            "Group summary first",
-            "Summary, then two children — the opposite post order to Group"
+            "Group, summary first",
+            "Summary before the messages."
         ),
         WhenZero(
-            "BigText with when=0",
-            "Same body as BigText but Notification.when is 0 — freshness-veto case"
+            "Message with no time",
+            "A message with an empty time field."
         ),
         Ongoing(
-            "Ongoing / foreground-style",
-            "HIGH channel, setOngoing(true) — may be exempt from normal HUD rules"
+            "Pinned message",
+            "A message that stays until removed."
         ),
         CustomRemoteViews(
-            "Custom RemoteViews (no arrow)",
-            "android.R.layout.simple_list_item_1 custom view — no expand arrow exists"
+            "Custom layout",
+            "A message with a custom look."
         ),
         CancelDuringHud(
-            "Post then cancel during HUD",
-            "Posts a HIGH tagged notification, then cancels the same tag/id after 700 ms"
+            "Message disappears",
+            "Removed while the pop-up is open."
         ),
     }
 
@@ -224,47 +224,48 @@ object TestNotifier {
         NotificationCompat.Builder(context, channel)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
     private fun bigText(context: Context) = base(context)
-        .setContentTitle("Big text test")
-        .setContentText("Collapsed line — tap the arrow to expand")
+        .setContentTitle("Sara")
+        .setContentText("Running late")
         .setStyle(
             NotificationCompat.BigTextStyle().bigText(
-                "Expanded body line 1.\nExpanded body line 2.\nExpanded body line 3.\n" +
-                "If auto-expand is working you are reading this without touching anything."
+                "Hey, I’m running about ten minutes late. The train was delayed and I " +
+                    "missed the first one. I’ll come straight to the cafe — order me a flat " +
+                    "white if you get there first. See you soon."
             )
         )
         .build()
 
     private fun headsUpSingle(context: Context) = base(context)
-        .setContentTitle("Heads-up single")
-        .setContentText("Explicit HIGH-importance BigText")
+        .setContentTitle("Pop-up message")
+        .setContentText("Open at once")
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setStyle(
             NotificationCompat.BigTextStyle().bigText(
-                "Explicit heads-up test. The banner should show this expanded body at the " +
-                "first frame instead of clicking the arrow sixty milliseconds later."
+                "This pop-up should show the whole message right away."
             )
         )
         .build()
 
     private fun messaging(context: Context): Notification {
         val me    = Person.Builder().setName("You").build()
-        val other = Person.Builder().setName("Test Contact").build()
+        val other = Person.Builder().setName("Sara").build()
         val style = NotificationCompat.MessagingStyle(me)
-            .setConversationTitle("Test Contact")
-            .addMessage("First message", System.currentTimeMillis() - 60_000, other)
-            .addMessage("Second message, a bit longer than the first", System.currentTimeMillis() - 30_000, other)
-            .addMessage("Third message so the expanded view has something to show", System.currentTimeMillis(), other)
+            .setConversationTitle("Sara")
+            .addMessage("Hello", System.currentTimeMillis() - 60_000, other)
+            .addMessage("Are we still on for lunch?", System.currentTimeMillis() - 30_000, other)
+            .addMessage("Yes, see you at one.", System.currentTimeMillis(), other)
         return base(context)
-            .setContentTitle("Test Contact")
-            .setContentText("Third message so the expanded view has something to show")
+            .setContentTitle("Sara")
+            .setContentText("Yes, see you at one.")
             .setStyle(style)
             .build()
     }
 
     private fun inbox(context: Context) = base(context)
-        .setContentTitle("Inbox test")
+        .setContentTitle("List message")
         .setContentText("5 new items")
         .setStyle(
             NotificationCompat.InboxStyle()
@@ -277,39 +278,37 @@ object TestNotifier {
         .build()
 
     private fun longText(context: Context) = base(context)
-        .setContentTitle("Long text test")
-        .setContentText("Checks the heads-up max-lines clamp")
+        .setContentTitle("Very long message")
+        .setContentText("Checks the pop-up line limit")
         .setStyle(
             NotificationCompat.BigTextStyle().bigText(
-                (1..14).joinToString("\n") { "Line $it of a deliberately long notification body." }
+                (1..14).joinToString("\n") { "Line $it of a long message." }
             )
         )
         .build()
 
     private fun whenZero(context: Context) = base(context)
-        .setContentTitle("When zero test")
-        .setContentText("Notification.when is 0")
+        .setContentTitle("Message with no time")
+        .setContentText("The time field is empty")
         .setWhen(0L)
         .setShowWhen(false)
         .setStyle(
             NotificationCompat.BigTextStyle().bigText(
-                "This body is fresh but Notification.when is explicitly zero, so any " +
-                "freshness test that reads `when` alone must reject it."
+                "This message has no time, but it still has to open."
             )
         )
         .build()
 
     private fun ongoing(context: Context) = base(context)
-        .setContentTitle("Ongoing test")
-        .setContentText("Ongoing / foreground-style notification")
+        .setContentTitle("Pinned message")
+        .setContentText("Stays until removed")
         .setOngoing(true)
         .setAutoCancel(false)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setStyle(
             NotificationCompat.BigTextStyle().bigText(
-                "Ongoing notifications are usually exempt from dismiss rules. If the engine " +
-                "treats `when` alone as the freshness signal, this one is vetoed."
+                "A pinned message stays until you remove it."
             )
         )
         .build()
@@ -321,22 +320,21 @@ object TestNotifier {
      */
     private fun customRemoteViews(context: Context): Notification {
         val rv = RemoteViews("android", android.R.layout.simple_list_item_1).apply {
-            setTextViewText(android.R.id.text1, "Custom RemoteViews — no expand arrow")
+            setTextViewText(android.R.id.text1, "Custom layout")
         }
         return base(context)
-            .setContentTitle("Custom RemoteViews")
-            .setContentText("No expand arrow exists in this content view")
+            .setContentTitle("Custom layout")
+            .setContentText("A message with a custom look")
             .setCustomContentView(rv)
             .build()
     }
 
     private fun silent(context: Context) = base(context, CHANNEL_LOW)
-        .setContentTitle("Silent test")
-        .setContentText("Shade only — no heads-up banner")
+        .setContentTitle("Quiet message")
+        .setContentText("Shade only. No pop-up.")
         .setStyle(
             NotificationCompat.BigTextStyle().bigText(
-                "This one goes straight to the shade so shade expansion can be tested " +
-                "without a banner appearing first."
+                "This one goes straight to the shade."
             )
         )
         .build()
@@ -344,23 +342,23 @@ object TestNotifier {
     // ── multi-post kinds ─────────────────────────────────────────────────────
 
     private fun groupChild(context: Context, index: Int) = base(context)
-        .setContentTitle("Group child $index")
-        .setContentText(if (index == 1) "First child message" else "Second child message")
+        .setContentTitle(if (index == 1) "Sara" else "Team chat")
+        .setContentText(if (index == 1) "Are you free now?" else "Three new messages")
         .setStyle(
             NotificationCompat.BigTextStyle().bigText(
-                if (index == 1) "First child, expanded body text." else "Second child, expanded body text."
+                if (index == 1) "Are you free now?" else "Three new messages in the team chat."
             )
         )
         .setGroup(GROUP_KEY)
         .build()
 
     private fun groupSummary(context: Context) = base(context)
-        .setContentTitle("Group summary")
+        .setContentTitle("Messages")
         .setContentText("2 messages")
         .setStyle(
             NotificationCompat.InboxStyle()
-                .addLine("Group child 1")
-                .addLine("Group child 2")
+                .addLine("Sara: are you free now?")
+                .addLine("Team chat: three new messages")
                 .setSummaryText("2 messages")
         )
         .setGroup(GROUP_KEY)
@@ -390,14 +388,14 @@ object TestNotifier {
     private fun postStaleThenFresh(nm: NotificationManager, context: Context) {
         val staleWhen = System.currentTimeMillis() - 5 * 60_000L
         postOne(nm, Kind.StaleThenFresh, nextId(), base(context)
-            .setContentTitle("Stale child")
-            .setContentText("Posted five minutes ago")
+            .setContentTitle("Sara")
+            .setContentText("Sent five minutes ago")
             .setWhen(staleWhen)
             .setShowWhen(true)
             .setGroup(GROUP_KEY)
             .build())
         postOne(nm, Kind.StaleThenFresh, nextId(), base(context)
-            .setContentTitle("Fresh child")
+            .setContentTitle("Sara")
             .setContentText("Just arrived")
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
@@ -414,13 +412,13 @@ object TestNotifier {
         val id = nextId()
         val tag = "ae_update_hud"
         val first = base(context)
-            .setContentTitle("Update during HUD")
+            .setContentTitle("Sara")
             .setContentText("First version")
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
-                    "First version body, posted immediately before the update."
+                    "First version of the message."
                 )
             )
             .build()
@@ -428,14 +426,13 @@ object TestNotifier {
         handler.postDelayed({
             try {
                 val second = base(context)
-                    .setContentTitle("Update during HUD")
-                    .setContentText("Second version, newer content")
+                    .setContentTitle("Sara")
+                    .setContentText("Second version")
                     .setWhen(System.currentTimeMillis())
                     .setShowWhen(true)
                     .setStyle(
                         NotificationCompat.BigTextStyle().bigText(
-                            "Second version body, posted ${UPDATE_DELAY_MS} ms later on the same " +
-                                "tag/id so the engine sees an update rather than a new key."
+                            "Second version of the message, a moment later."
                         )
                     )
                     .build()
@@ -449,14 +446,13 @@ object TestNotifier {
         val id = nextId()
         val tag = "ae_cancel_hud"
         val notification = base(context)
-            .setContentTitle("Cancel during HUD")
-            .setContentText("This row is cancelled while the banner is visible")
+            .setContentTitle("Sara")
+            .setContentText("Removed while the pop-up is open")
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
-                    "Posted, then cancelled ${CANCEL_DELAY_MS} ms later to check for orphaned " +
-                        "HUD state and a late shade expansion."
+                    "This message is removed while the pop-up is open."
                 )
             )
             .build()
@@ -478,25 +474,22 @@ object TestNotifier {
      * forming a real group.
      */
     private fun loneGroupChild(context: Context) = base(context)
-        .setContentTitle("Lone group child")
-        .setContentText("Group key set, no summary posted")
+        .setContentTitle("Sara")
+        .setContentText("One message in this group")
         .setStyle(
             NotificationCompat.BigTextStyle().bigText(
-                "This notification declares a group but is its only member and posts no " +
-                "summary, so SystemUI renders it as a plain single. If auto-expand is working " +
-                "you are reading this without touching anything."
+                "One message in a group with no summary."
             )
         )
         .setGroup("$GROUP_KEY.lone.${nextId}")
         .build()
 
     private fun flood(context: Context, index: Int) = base(context)
-        .setContentTitle("Ungrouped #$index")
-        .setContentText("No group key set")
+        .setContentTitle("Message $index")
+        .setContentText("No group")
         .setStyle(
             NotificationCompat.BigTextStyle()
-                .bigText("Ungrouped notification $index of 5, with an expanded body so the " +
-                         "expand state is visible at a glance.")
+                .bigText("Message $index of 5, with a longer body.")
         )
         .build()
 }

@@ -4,6 +4,8 @@ package io.github.kvmy666.autoexpand.ui.report
 enum class ReportTestStatus { Pending, Running, Passed, Failed, Skipped }
 
 data class ReportTest(
+    /** Backend wire id (`hud-single`); the screen uses it to pick plain wording. */
+    val id: String? = null,
     val name: String,
     val status: ReportTestStatus,
     val detail: String? = null,
@@ -32,14 +34,14 @@ fun previewReportUiState(now: Long = System.currentTimeMillis()): ReportUiState 
     consent = true,
     lastReportAt = now - 2L * DAY_MS,
     tests = listOf(
-        ReportTest("Notification hook", ReportTestStatus.Passed, "Bound to the HUD manager"),
-        ReportTest("HUD policy", ReportTestStatus.Running, "Checking the freshness window"),
-        ReportTest("Zones service", ReportTestStatus.Pending),
-        ReportTest("Snapper service", ReportTestStatus.Failed, "Clipboard database locked"),
-        ReportTest("SystemUI bridge", ReportTestStatus.Passed),
+        ReportTest(name = "Pop-up opens by itself", status = ReportTestStatus.Passed),
+        ReportTest(name = "Shade opens a message", status = ReportTestStatus.Running),
+        ReportTest(name = "Status bar taps work", status = ReportTestStatus.Pending),
+        ReportTest(name = "Screenshots work", status = ReportTestStatus.Failed),
+        ReportTest(name = "Lock screen opens a message", status = ReportTestStatus.Passed),
     ),
     progress = 0.62f,
-    resultSummary = "3 tests need attention before sending.",
+    resultSummary = "Run the checks to see how your phone is doing.",
     sendEnabled = true,
     sending = false,
     ticketId = null,
@@ -49,11 +51,11 @@ fun sentReportUiState(now: Long = System.currentTimeMillis()): ReportUiState = R
     consent = true,
     lastReportAt = now,
     tests = listOf(
-        ReportTest("Notification hook", ReportTestStatus.Passed),
-        ReportTest("HUD policy", ReportTestStatus.Passed),
-        ReportTest("Zones service", ReportTestStatus.Passed),
-        ReportTest("Snapper service", ReportTestStatus.Passed),
-        ReportTest("SystemUI bridge", ReportTestStatus.Passed),
+        ReportTest(name = "Pop-up opens by itself", status = ReportTestStatus.Passed),
+        ReportTest(name = "Shade opens a message", status = ReportTestStatus.Passed),
+        ReportTest(name = "Status bar taps work", status = ReportTestStatus.Passed),
+        ReportTest(name = "Screenshots work", status = ReportTestStatus.Passed),
+        ReportTest(name = "Lock screen opens a message", status = ReportTestStatus.Passed),
     ),
     progress = 1f,
     resultSummary = "Report sent. Ticket AE-2481.",

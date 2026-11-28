@@ -35,7 +35,7 @@ class StatusBarZonesService : Service() {
 
     private fun buildNotification(): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Status Bar Zones active")
+            .setContentTitle(getString(R.string.zones_notification_title))
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)

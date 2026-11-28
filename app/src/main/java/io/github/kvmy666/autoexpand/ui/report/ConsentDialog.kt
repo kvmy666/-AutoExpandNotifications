@@ -18,9 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.github.kvmy666.autoexpand.R
 import io.github.kvmy666.autoexpand.report.ConsentGate
 import io.github.kvmy666.autoexpand.ui.components.AppButton
 import io.github.kvmy666.autoexpand.ui.components.AppButtonVariant
@@ -71,12 +73,13 @@ fun ConsentDialog(
                 .testTag("consent_dialog"),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            AppText("Share diagnostic reports?", style = AppTheme.type.headline, color = colors.ink)
             AppText(
-                "If something goes wrong, the app can send a diagnostic report with the module " +
-                    "state, recent logs and the device build. Nothing is sent without your " +
-                    "consent, and you can change this later on the Report screen or in Settings. " +
-                    "Sending a report manually always works.",
+                stringResource(R.string.consent_title),
+                style = AppTheme.type.headline,
+                color = colors.ink,
+            )
+            AppText(
+                stringResource(R.string.consent_body),
                 style = AppTheme.type.body,
                 color = colors.muted,
             )
@@ -87,14 +90,18 @@ fun ConsentDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppButton(
-                    label = if (remaining > 0) "No (${remaining}s)" else "No",
+                    label = if (remaining > 0) {
+                        stringResource(R.string.consent_no, remaining)
+                    } else {
+                        stringResource(R.string.consent_no_ready)
+                    },
                     onClick = { onAnswer(false) },
                     enabled = enabled,
                     variant = AppButtonVariant.Ghost,
                     modifier = Modifier.testTag("consent_no"),
                 )
                 AppButton(
-                    label = "Yes (Recommended)",
+                    label = stringResource(R.string.consent_yes),
                     onClick = { onAnswer(true) },
                     enabled = enabled,
                     variant = AppButtonVariant.Primary,

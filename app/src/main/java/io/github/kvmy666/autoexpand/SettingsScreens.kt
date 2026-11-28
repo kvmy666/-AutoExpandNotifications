@@ -72,9 +72,11 @@ import io.github.kvmy666.autoexpand.report.PrefsReportStore
 import io.github.kvmy666.autoexpand.report.ReportController
 import io.github.kvmy666.autoexpand.ui.report.ConsentDialog
 import io.github.kvmy666.autoexpand.ui.report.ReportScreen
+import io.github.kvmy666.autoexpand.ui.report.SystemHealth
 import io.github.kvmy666.autoexpand.ui.report.systemBehaviourUi
 import io.github.kvmy666.autoexpand.ui.report.toScreenState
 import io.github.kvmy666.autoexpand.ui.theme.AppTheme
+import io.github.kvmy666.autoexpand.ui.theme.ProvideAreaAccent
 
 @Composable
 internal fun SettingsScreen(prefs: SharedPreferences) {
@@ -263,31 +265,25 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
     if (showWhatsNew) {
         AppDialog(
-            title = "What's new in v3.3.5",
+            title = stringResource(R.string.whats_new_title),
             onDismiss = {
                 if (whatsNewDontShow) prefs.edit().putBoolean("whats_new_seen_3_3_5", true).apply()
                 showWhatsNew = false
             },
-            dismissLabel = "Got it",
+            dismissLabel = stringResource(R.string.whats_new_got_it),
             body = null
         ) {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                AppText("New", style = AppTheme.type.label, fontWeight = FontWeight.SemiBold, color = AppTheme.colors.ink)
-                AppText("• Copied images are saved to the clipboard vault. Copy a picture anywhere and it waits in the vault next to your text, ready to paste back")
-                AppText("• Off by default — switch it on under Keyboard › Save copied images")
-                AppText("• Tap an image to paste it, long-press to pin it. Pinned images are never removed to make room")
-                AppText("• Choose how many images to keep and how much space they may use. When a limit is reached the oldest unpinned image goes first, and the vault shows what it is using")
-                AppText("• \"Delete all\" is now two buttons — texts and images — each of which leaves the other kind alone, with 15 seconds to undo")
-                Spacer(Modifier.height(4.dp))
-                AppText("Private by design", style = AppTheme.type.label, fontWeight = FontWeight.SemiBold, color = AppTheme.colors.ink)
-                AppText("• Images are stored inside the keyboard's own private data. Nothing is uploaded, no new permission is asked for, and no other app on the phone can read them")
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppText(stringResource(R.string.whats_new_line_1))
+                AppText(stringResource(R.string.whats_new_line_2))
+                AppText(stringResource(R.string.whats_new_line_3))
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppCheck(checked = whatsNewDontShow, onCheckedChange = { whatsNewDontShow = it })
-                    AppText("Don't show this again", modifier = Modifier.padding(start = 4.dp))
+                    AppText(
+                        stringResource(R.string.whats_new_dont_show),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
                 }
             }
         }
@@ -304,24 +300,27 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
     if (selectedFeature == "report") {
         // Report has its own AppScreen bar, so it takes the whole window.
         val screenState = reportBackend.toScreenState()
-        ReportScreen(
-            state = screenState,
-            onConsentChange = {
-                reportController.setConsent(it)
-                reportConsent = if (it) ConsentState.YES else ConsentState.NO
-            },
-            onRunSelfTest = { reportController.runSelfTest() },
-            onSend = { reportController.sendReport() },
-            onCopyTicket = {
-                val ticket = screenState.ticketId
-                if (ticket != null) {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("AutoExpand ticket", ticket))
-                    snackbar.show("Ticket copied")
-                }
-            },
-            onBack = { selectedFeature = null }
-        )
+        ProvideAreaAccent(AppTheme.colors.accentReport) {
+            ReportScreen(
+                state = screenState,
+                onConsentChange = {
+                    reportController.setConsent(it)
+                    reportConsent = if (it) ConsentState.YES else ConsentState.NO
+                },
+                onRunSelfTest = { reportController.runSelfTest() },
+                onSend = { reportController.sendReport() },
+                onCopyTicket = {
+                    val ticket = screenState.ticketId
+                    if (ticket != null) {
+                        val clipboard =
+                            context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("report number", ticket))
+                        snackbar.show(context.getString(R.string.report_ticket_copied))
+                    }
+                },
+                onBack = { selectedFeature = null }
+            )
+        }
     } else {
         Box(Modifier.fillMaxSize().background(AppTheme.colors.bg)) {
             Column(
@@ -332,14 +331,14 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                 if (selectedFeature != null) {
                     AppTopBar(
                         title = when (selectedFeature) {
-                            "notifications" -> "Notifications"
-                            "keyboard"      -> "Keyboard"
-                            "snapper"       -> "Snapper"
-                            "guide"         -> "Guide"
-                            "zones"         -> "Status Zones"
-                            "system"        -> "System Behaviour"
-                            "testing"       -> "Testing"
-                            "report"        -> "Report"
+                            "notifications" -> stringResource(R.string.home_notifications_title)
+                            "keyboard"      -> stringResource(R.string.home_keyboard_title)
+                            "snapper"       -> stringResource(R.string.home_snapper_title)
+                            "guide"         -> stringResource(R.string.home_section_help)
+                            "zones"         -> stringResource(R.string.home_zones_title)
+                            "system"        -> stringResource(R.string.home_system_title)
+                            "testing"       -> stringResource(R.string.home_testing_title)
+                            "report"        -> stringResource(R.string.report_title)
                             else            -> stringResource(R.string.app_name)
                         },
                         onBack = { selectedFeature = null }
@@ -371,13 +370,25 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                 .padding(horizontal = 20.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
+                val screenAccent = when (feature) {
+                    "notifications" -> AppTheme.colors.accentNotifications
+                    "keyboard"      -> AppTheme.colors.accentKeyboard
+                    "snapper"       -> AppTheme.colors.accentScreenshots
+                    "zones"         -> AppTheme.colors.accentZones
+                    "system"        -> AppTheme.colors.accentSystem
+                    "report"        -> AppTheme.colors.accentReport
+                    "guide"         -> AppTheme.colors.accentGuide
+                    "testing"       -> AppTheme.colors.accentGuide
+                    else            -> AppTheme.colors.ink
+                }
+                ProvideAreaAccent(screenAccent) {
                 when (feature) {
 
                     // ── Notifications ─────────────────────────────────────────────
                     "notifications" -> {
                         // ── Auto-expand ──
                         SettingsCard {
-                            SectionLabel("Auto-expand")
+                            SectionLabel(stringResource(R.string.notif_section_auto))
                             ToggleRow(
                                 title = stringResource(R.string.expand_shade_title),
                                 description = stringResource(R.string.expand_shade_desc),
@@ -404,8 +415,8 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                 singleLine    = true
                             )
                             ToggleRow(
-                                title = "Limit lines in shade & lock screen",
-                                description = "Apply the line limit above to expanded messages in the shade and on the lock screen too.",
+                                title = stringResource(R.string.notif_limit_lines_title),
+                                description = stringResource(R.string.notif_limit_lines_desc),
                                 checked = maxLinesShade,
                                 onCheckedChange = { maxLinesShade = it; onToggle("max_lines_shade_enabled", it) }
                             )
@@ -419,7 +430,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                         // ── Grouped notifications ──
                         SettingsCard {
-                            SectionLabel("Grouped notifications")
+                            SectionLabel(stringResource(R.string.notif_section_groups))
                             ToggleRow(
                                 title = stringResource(R.string.expand_group_parents_title),
                                 description = stringResource(R.string.expand_group_parents_desc),
@@ -436,7 +447,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                         // ── Behavior ──
                         SettingsCard {
-                            SectionLabel("Behavior")
+                            SectionLabel(stringResource(R.string.notif_section_popups))
                             ToggleRow(
                                 title = stringResource(R.string.disable_headsup_popup_title),
                                 description = stringResource(R.string.disable_headsup_popup_desc),
@@ -447,10 +458,10 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                         // ── Advanced (master kill-switch, set apart so it isn't toggled by mistake) ──
                         SettingsCard {
-                            SectionLabel("Advanced", color = AppTheme.colors.ink)
+                            SectionLabel(stringResource(R.string.notif_section_advanced), color = AppTheme.colors.ink)
                             ToggleRow(
-                                title = "Disable Heads-Up Hooks",
-                                description = "Master kill-switch — when ON, no auto-expand or HUD layout hooks run. Use this if your ROM produces a blank or oversized HUD.",
+                                title = stringResource(R.string.disable_headsup_hooks_title),
+                                description = stringResource(R.string.disable_headsup_hooks_desc),
                                 checked = disableHeadsupHooks,
                                 onCheckedChange = { disableHeadsupHooks = it; onToggle("disable_headsup_hooks_enabled", it) }
                             )
@@ -459,7 +470,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                         // ── System behaviour (live DiagDump, static fallback) ──
                         val behaviour = systemBehaviourUi(diagSnapshot, diagUnavailable, diagStale)
                         AppPanel {
-                            SectionLabel("System behaviour")
+                            SectionLabel(stringResource(R.string.notif_section_health))
                             AppText(
                                 behaviour.headline,
                                 style = AppTheme.type.bodySmall,
@@ -482,8 +493,12 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                         AppText(
                                             row.status,
                                             style = AppTheme.type.label,
-                                            color = if (row.status == "OK") AppTheme.colors.ink
-                                                else AppTheme.colors.muted
+                                            color = when (row.health) {
+                                                SystemHealth.WORKING -> AppTheme.colors.statusWorking
+                                                SystemHealth.PARTIAL -> AppTheme.colors.statusAttention
+                                                SystemHealth.OFF -> AppTheme.colors.statusError
+                                                SystemHealth.UNKNOWN -> AppTheme.colors.muted
+                                            }
                                         )
                                     }
                                 )
@@ -508,7 +523,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                     "system" -> {
                         // ── Gestures ──
                         SettingsCard {
-                            SectionLabel("Gestures")
+                            SectionLabel(stringResource(R.string.sys_section_swipe))
                             ToggleRow(
                                 title = stringResource(R.string.disable_back_haptic_title),
                                 description = stringResource(R.string.disable_back_haptic_desc),
@@ -519,7 +534,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                         // ── Display ──
                         SettingsCard {
-                            SectionLabel("Display")
+                            SectionLabel(stringResource(R.string.sys_section_screen))
                             ToggleRow(
                                 title = stringResource(R.string.keep_screen_on_title),
                                 description = stringResource(R.string.keep_screen_on_desc),
@@ -536,7 +551,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                         // ── Colors (OxygenOS custom color fix) ──
                         SettingsCard {
-                            SectionLabel("Colors")
+                            SectionLabel(stringResource(R.string.sys_section_colours))
                             ToggleRow(
                                 title = stringResource(R.string.system_color_fix_title),
                                 description = stringResource(R.string.system_color_fix_desc),
@@ -547,7 +562,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                         // ── Global Search ──
                         SettingsCard {
-                            SectionLabel("Global Search")
+                            SectionLabel(stringResource(R.string.sys_section_search))
                             ToggleRow(
                                 title = stringResource(R.string.global_search_enter_title),
                                 description = stringResource(R.string.global_search_enter_desc),
@@ -558,12 +573,10 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                         // ── Privacy ──
                         SettingsCard {
-                            SectionLabel("Privacy")
+                            SectionLabel(stringResource(R.string.sys_section_reports))
                             ToggleRow(
-                                title = "Share diagnostic reports",
-                                description = "Opt in to automatic diagnostic reports when something fails. " +
-                                    "Manual reports always work, and this choice can be changed here or " +
-                                    "on the Report screen.",
+                                title = stringResource(R.string.system_reports_title),
+                                description = stringResource(R.string.system_reports_desc),
                                 checked = reportBackend.consent,
                                 onCheckedChange = { allow ->
                                     reportController.setConsent(allow)
@@ -578,7 +591,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                         // ── Master switch ──
                         SettingsCard {
                             SectionLabel(
-                                stringResource(R.string.keyboard_enhancer_title),
+                                stringResource(R.string.keyboard_section_master),
                                 color = AppTheme.colors.ink
                             )
                             ToggleRow(
@@ -591,7 +604,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                         // ── Toolbar size ──
                         SettingsCard {
-                            SectionLabel("Toolbar size")
+                            SectionLabel(stringResource(R.string.keyboard_section_size))
                             // Height & button-size steppers: scale = 2^(step/10), 0 = default.
                             StepperRow(
                                 title = stringResource(R.string.keyboard_toolbar_height_title),
@@ -603,8 +616,8 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                 }
                             )
                             StepperRow(
-                                title = "Button size",
-                                description = "Width and emoji size of each toolbar button, independent of height",
+                                title = stringResource(R.string.keyboard_button_size_title),
+                                description = stringResource(R.string.keyboard_button_size_desc),
                                 multiplier = buttonMultiplier,
                                 onMultiplierChange = { scale ->
                                     buttonMultiplier = scale
@@ -623,22 +636,21 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                 onCheckedChange = { btnClipboardEnabled = it; onToggle("btn_clipboard_enabled", it) }
                             )
                             ToggleRow(
-                                title = "Show full text",
-                                description = "Clipboard items show their full text. Turn off to show only the first 3 lines.",
+                                title = stringResource(R.string.keyboard_full_text_title),
+                                description = stringResource(R.string.keyboard_full_text_desc),
                                 checked = clipFullText,
                                 onCheckedChange = { clipFullText = it; onToggle("clip_full_text_enabled", it) }
                             )
                             ToggleRow(
-                                title = "Save copied images",
-                                description = "Copied images are kept in the vault alongside text. " +
-                                    "Stored inside Gboard's own private data — nothing leaves the device.",
+                                title = stringResource(R.string.keyboard_images_title),
+                                description = stringResource(R.string.keyboard_images_desc),
                                 checked = clipImages,
                                 onCheckedChange = { clipImages = it; onToggle("clip_images_enabled", it) }
                             )
                             AnimatedVisibility(visible = clipImages) {
                                 Column {
                                     ChoiceRow(
-                                        title = "Max images kept",
+                                        title = stringResource(R.string.keyboard_images_count_title),
                                         options = listOf("20", "50", "100"),
                                         selected = clipImgMaxEntries,
                                         onSelect = {
@@ -647,7 +659,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                         }
                                     )
                                     ChoiceRow(
-                                        title = "Max image storage",
+                                        title = stringResource(R.string.keyboard_images_mb_title),
                                         options = listOf("25", "50", "100", "200"),
                                         suffix = " MB",
                                         selected = clipImgMaxMb,
@@ -657,10 +669,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                         }
                                     )
                                     AppText(
-                                        "Oldest unpinned images are removed first when a limit is reached. " +
-                                            "Pinned images are never removed automatically. " +
-                                            "Counts and usage are shown in the clipboard popup on the keyboard, " +
-                                            "which is the only process that can read the store.",
+                                        stringResource(R.string.keyboard_images_note),
                                         style = AppTheme.type.bodySmall,
                                         color = AppTheme.colors.muted,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -668,30 +677,23 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                 }
                             }
                             ToggleRow(
-                                title = "Save screenshots to vault",
-                                description = "Every system screenshot is added to the vault automatically — " +
-                                    "chord, power menu, tile or gesture. The screenshot still saves to your " +
-                                    "gallery exactly as before.",
+                                title = stringResource(R.string.keyboard_screenshot_title),
+                                description = stringResource(R.string.keyboard_screenshot_desc),
                                 checked = shotCapture,
                                 onCheckedChange = { shotCapture = it; onToggle("shot_capture_enabled", it) }
                             )
                             AnimatedVisibility(visible = shotCapture) {
                                 Column {
                                     ToggleRow(
-                                        title = "Also copy screenshot to clipboard",
-                                        description = "The next paste in any app is the screenshot. " +
-                                            "This replaces whatever you had copied — the replaced item is " +
-                                            "saved to the vault first.",
+                                        title = stringResource(R.string.keyboard_screenshot_copy_title),
+                                        description = stringResource(R.string.keyboard_screenshot_copy_desc),
                                         checked = shotToClipboard,
                                         onCheckedChange = {
                                             shotToClipboard = it; onToggle("shot_to_clipboard_enabled", it)
                                         }
                                     )
                                     AppText(
-                                        "Screenshots share the limits above. They are picked up by the " +
-                                            "keyboard, so one taken while the keyboard has not run yet appears " +
-                                            "the next time you open it. Requires Gboard's photo access, which " +
-                                            "it already has — nothing new is asked for.",
+                                        stringResource(R.string.keyboard_screenshot_note),
                                         style = AppTheme.type.bodySmall,
                                         color = AppTheme.colors.muted,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -713,8 +715,8 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                 )
                             }
                             ToggleRow(
-                                title = "Paste Button",
-                                description = "Show a quick-paste button (📥) that pastes the last clipboard item",
+                                title = stringResource(R.string.keyboard_paste_title),
+                                description = stringResource(R.string.keyboard_paste_desc),
                                 checked = btnPasteEnabled,
                                 onCheckedChange = { btnPasteEnabled = it; onToggle("btn_paste_enabled", it) }
                             )
@@ -731,16 +733,16 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                 onCheckedChange = { btnCursorEnabled = it; onToggle("btn_cursor_enabled", it) }
                             )
                             ToggleRow(
-                                title = "Trackpad Stick",
-                                description = "Show the joystick button (🕹️) — press and drag to move the cursor in any direction.",
+                                title = stringResource(R.string.keyboard_trackpad_title),
+                                description = stringResource(R.string.keyboard_trackpad_desc),
                                 checked = btnTrackpadEnabled,
                                 onCheckedChange = { btnTrackpadEnabled = it; onToggle("btn_trackpad_enabled", it) }
                             )
                             AnimatedVisibility(visible = btnTrackpadEnabled) {
                               Column {
                                 ToggleRow(
-                                    title = "Stick Haptics",
-                                    description = "Vibration feedback while using the trackpad stick (grab pop + steering ticks).",
+                                    title = stringResource(R.string.keyboard_stick_haptics_title),
+                                    description = stringResource(R.string.keyboard_stick_haptics_desc),
                                     checked = trackpadHaptics,
                                     onCheckedChange = { trackpadHaptics = it; onToggle("trackpad_haptics_enabled", it) }
                                 )
@@ -783,11 +785,14 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                         // ── Haptics (global: trackpad ticks + shake-undo confirm) ──
                         SettingsCard {
-                            SectionLabel("Haptics")
+                            SectionLabel(stringResource(R.string.keyboard_section_haptics))
                             LabeledSlider(
-                                label = if (vibStrength == 0) "Vibration Strength: Off"
-                                        else "Vibration Strength: $vibStrength%",
-                                description = "Intensity of trackpad and shake-undo vibrations. 100% uses the device's tuned feel.",
+                                label = if (vibStrength == 0) {
+                                    stringResource(R.string.keyboard_vibration_off)
+                                } else {
+                                    stringResource(R.string.keyboard_vibration_value, vibStrength)
+                                },
+                                description = stringResource(R.string.keyboard_vibration_desc),
                                 value = vibStrength.toFloat(),
                                 valueRange = 0f..100f,
                                 steps = 19,
@@ -798,31 +803,34 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                         // ── Undo ──
                         SettingsCard {
-                            SectionLabel("Undo")
+                            SectionLabel(stringResource(R.string.keyboard_section_undo))
                             ToggleRow(
-                                title = "Undo (restore deleted text)",
-                                description = "Bring back text you deleted — backspace, cut, select-all delete, or text replaced by typing.",
+                                title = stringResource(R.string.keyboard_undo_title),
+                                description = stringResource(R.string.keyboard_undo_desc),
                                 checked = undoEnabled,
                                 onCheckedChange = { undoEnabled = it; onToggle("undo_enabled", it) }
                             )
                             if (undoEnabled) {
                                 ToggleRow(
-                                    title = "Undo Button",
-                                    description = "Show a ↩️ button in the toolbar that restores the last deletion.",
+                                    title = stringResource(R.string.keyboard_undo_button_title),
+                                    description = stringResource(R.string.keyboard_undo_button_desc),
                                     checked = undoButtonEnabled,
                                     onCheckedChange = { undoButtonEnabled = it; onToggle("undo_button_enabled", it) }
                                 )
                                 if (hasAccelerometer) {
                                     ToggleRow(
-                                        title = "Shake to Undo",
-                                        description = "Shake the phone to restore deleted text, confirmed with a Cancel/Undo prompt.",
+                                        title = stringResource(R.string.keyboard_shake_title),
+                                        description = stringResource(R.string.keyboard_shake_desc),
                                         checked = shakeUndoEnabled,
                                         onCheckedChange = { shakeUndoEnabled = it; onToggle("shake_undo_enabled", it) }
                                     )
                                     if (shakeUndoEnabled) {
                                         LabeledSlider(
-                                            label = "Shake Sensitivity: ${"%.1f".format(shakeSensitivity)}×",
-                                            description = "Higher = a lighter shake triggers undo. Lower = needs a firmer shake.",
+                                            label = stringResource(
+                                                R.string.keyboard_shake_strength,
+                                                "%.1f".format(shakeSensitivity),
+                                            ),
+                                            description = stringResource(R.string.keyboard_shake_strength_desc),
                                             value = shakeSensitivity,
                                             valueRange = 0.1f..2.0f,
                                             steps = 18,
@@ -832,8 +840,8 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                     }
                                 } else {
                                     ToggleRow(
-                                        title = "Shake to Undo",
-                                        description = "Unavailable — this device has no accelerometer. Use the Undo button instead.",
+                                        title = stringResource(R.string.keyboard_shake_title),
+                                        description = stringResource(R.string.keyboard_shake_unavailable_desc),
                                         checked = false,
                                         onCheckedChange = { }
                                     )
@@ -1000,6 +1008,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                         )
                     }
                 }
+                }
 
                 Spacer(modifier = Modifier.padding(bottom = 8.dp))
                         }
@@ -1017,134 +1026,29 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 @Composable
 internal fun GuideScreen() {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-
-        // Privacy banner
-        AppPanel {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                AppText("🔒 100% Local & Private", style = AppTheme.type.headline, color = AppTheme.colors.ink)
-                AppText(
-                    "Everything in this module runs entirely on your device. No data is ever collected, " +
-                    "sent to any server, or shared with anyone. No internet permission is used. " +
-                    "Screenshots, clipboard contents, and all settings stay local.",
-                    style = AppTheme.type.body,
-                    color = AppTheme.colors.muted
-                )
-            }
-        }
-
-        // Auto Expand Notifications
         GuideCard(
-            title = "Auto Expand Notifications",
-            sections = listOf(
-                "What it does" to
-                    "Automatically expands notifications to their full size as soon as they arrive — " +
-                    "in the notification shade, as heads-up popups, and on the lock screen. " +
-                    "No more tapping to expand.",
-                "How to use" to
-                    "Enable the toggles for the areas you want:\n" +
-                    "• Notification Shade — expands notifications when you pull down\n" +
-                    "• Heads-Up Popups — expands banners that slide in at the top\n" +
-                    "• Lock Screen — expands notifications shown on the lock screen\n\n" +
-                    "Use 'Excluded Apps' to skip expansion for specific apps (e.g. messaging apps " +
-                    "where you want previews hidden).",
-                "Other toggles" to
-                    "• Disable Heads-Up Popup — blocks the banner from appearing at all (notification still arrives silently)\n" +
-                    "• Disable Back Gesture Haptic — removes the vibration when you swipe back",
-                "Requirements" to
-                    "LSPosed/Xposed must be installed. The module must be enabled for System UI in LSPosed. " +
-                    "A reboot is required after toggling any setting."
-            )
+            title = stringResource(R.string.guide_privacy_title),
+            sections = listOf("" to stringResource(R.string.guide_privacy_desc)),
         )
-
-        // Keyboard Enhancer
         GuideCard(
-            title = "Keyboard Enhancer",
-            sections = listOf(
-                "What it does" to
-                    "Adds a toolbar row above the Gboard keyboard with quick-action buttons: " +
-                    "clipboard history, paste, select all, cursor movement, and custom text shortcuts.",
-                "How to use" to
-                    "The toolbar appears automatically whenever Gboard opens in any app. " +
-                    "Each button can be turned on or off individually in the Keyboard tab.",
-                "Buttons explained" to
-                    "• 📋 Clipboard — opens your clipboard history so you can paste any previous item. " +
-                    "Tap an item to paste it. Long-press to favourite it.\n" +
-                    "• 📥 Paste — instantly pastes the most recent clipboard item with one tap\n" +
-                    "• ☰ Select All — selects all text in the current field\n" +
-                    "• ← → Cursor — moves the cursor left or right one character at a time\n" +
-                    "• ⚡ Shortcut — pastes your pre-set custom text snippets",
-                "Clipboard history" to
-                    "Clipboard entries are stored in a local database on your device. " +
-                    "You can set the maximum number of entries to keep. " +
-                    "All clipboard data stays on your device and is never uploaded anywhere.",
-                "Requirements" to
-                    "LSPosed must be enabled for Gboard (com.google.android.inputmethod.latin). " +
-                    "A reboot is required after toggling any setting."
-            )
+            title = stringResource(R.string.guide_notifications_title),
+            sections = listOf("" to stringResource(R.string.guide_notifications_desc)),
         )
-
-        // Snapper
         GuideCard(
-            title = "Screen Snapper",
-            sections = listOf(
-                "What it does" to
-                    "Replaces the system screenshot with a powerful crop-and-float tool. " +
-                    "Instead of saving a full screenshot, you draw a selection and pin it " +
-                    "as a floating overlay that stays on top of all apps.",
-                "How to trigger" to
-                    "Choose your activation method in the Snapper tab:\n" +
-                    "• Software — tap the edge button (the small handle on the side of your screen)\n" +
-                    "• Hardware — press Power + Volume Down at the same time (chord)\n" +
-                    "• Both — either method works",
-                "Crop screen" to
-                    "After triggering:\n" +
-                    "• Draw a rectangle to select the area you want\n" +
-                    "• Drag the handles to adjust the selection\n" +
-                    "• Double-tap inside the selection to instantly float it\n" +
-                    "• Tap the corner-bracket icon (bottom left) to take a full native screenshot instead\n" +
-                    "• Tap × to cancel",
-                "After selecting" to
-                    "An action bar appears with options:\n" +
-                    "• Float — pins the crop as a floating overlay on screen\n" +
-                    "• Copy — copies the image to clipboard\n" +
-                    "• Save — saves to your gallery\n" +
-                    "• Share — opens the share sheet\n" +
-                    "• OCR — extracts text from the image",
-                "Floating overlay" to
-                    "The pinned snap floats over all apps:\n" +
-                    "• Drag to move it anywhere\n" +
-                    "• Pinch to resize it\n" +
-                    "• Tap to show the action bar (save, share, copy, etc.)\n" +
-                    "• Drag to the trash zone to dismiss",
-                "Snap History" to
-                    "Floated snaps are saved locally to internal storage. " +
-                    "Open the history from the Snapper tab to view, share, re-float, or delete them. " +
-                    "The history limit controls how many are kept — older ones are deleted automatically. " +
-                    "All images stay on your device.",
-                "Requirements" to
-                    "LSPosed must be enabled for Android System (system_server). " +
-                    "Root access is required for the hardware chord and screenshot capture. " +
-                    "A reboot is required after changing the Hardware setting."
-            )
+            title = stringResource(R.string.guide_keyboard_title),
+            sections = listOf("" to stringResource(R.string.guide_keyboard_desc)),
         )
-
-        // Status Bar Zones
         GuideCard(
-            title = "Status Bar Zones",
-            sections = listOf(
-                "What it does" to
-                    "Adds invisible tap zones on the left and right sides of the status bar " +
-                    "(around the camera cutout). Assign single tap, double tap, triple tap, " +
-                    "or long press to any action — flashlight, Wi-Fi, DND, volume, ringer, and more.",
-                "How to use" to
-                    "1. Enable 'Status Bar Zones' in the Zones screen.\n" +
-                    "2. Tap 'Adjust Zone Sizes' to preview and resize the zones.\n" +
-                    "3. Assign actions to each gesture under Left Zone and Right Zone.\n" +
-                    "4. Tap the left or right side of the status bar to fire the action.",
-                "Requirements" to
-                    "LSPosed module active • Overlay permission granted • " +
-                    "Some actions (Wi-Fi, Bluetooth, Mobile Data, Power Saver) require the SystemUI hook"
-            )
+            title = stringResource(R.string.guide_screenshots_title),
+            sections = listOf("" to stringResource(R.string.guide_screenshots_desc)),
+        )
+        GuideCard(
+            title = stringResource(R.string.guide_status_title),
+            sections = listOf("" to stringResource(R.string.guide_status_desc)),
+        )
+        GuideCard(
+            title = stringResource(R.string.guide_setup_title),
+            sections = listOf("" to stringResource(R.string.guide_setup_desc)),
         )
     }
 }

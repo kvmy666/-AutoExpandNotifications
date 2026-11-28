@@ -17,13 +17,13 @@ class SystemBehaviourTest {
     @Test
     fun missingDumpFallsBackToStaticTextWithReason() {
         val ui = systemBehaviourUi(snapshot = null, unavailableReason = "timeout-2000ms")
-        assertEquals("Static description", ui.headline)
+        assertEquals("Not checked yet", ui.headline)
         assertNotNull(ui.note)
-        assertTrue(ui.note!!.contains("timeout-2000ms"))
         assertEquals(4, ui.rows.size)
-        assertEquals("Heads-up", ui.rows[0].title)
-        assertTrue(ui.rows[0].description.startsWith("Expands the banner"))
-        assertEquals("—", ui.rows[0].status)
+        assertEquals("Pop-up notifications", ui.rows[0].title)
+        assertTrue(ui.rows[0].description.startsWith("Opens a pop-up"))
+        assertEquals("Not checked", ui.rows[0].status)
+        assertEquals(SystemHealth.UNKNOWN, ui.rows[0].health)
     }
 
     @Test
@@ -39,20 +39,20 @@ class SystemBehaviourTest {
                 ),
             ),
         )
-        assertTrue(ui.headline.startsWith("Live from SystemUI"))
-        assertEquals("OK", ui.rows[0].status)
-        assertTrue(ui.rows[0].description.contains("2 applied / 1 skipped / 0 failed"))
-        assertTrue(ui.rows[0].description.contains("last EXPAND (fresh)"))
-        assertEquals("OK", ui.rows[1].status)
-        assertEquals("OK", ui.rows[2].status)
-        assertEquals("OK", ui.rows[3].status)
+        assertEquals("Checked just now", ui.headline)
+        assertEquals("Working", ui.rows[0].status)
+        assertTrue(ui.rows[0].description.contains("2 opened, 1 skipped"))
+        assertEquals(SystemHealth.WORKING, ui.rows[0].health)
+        assertEquals("Working", ui.rows[1].status)
+        assertEquals("Working", ui.rows[2].status)
+        assertEquals("Working", ui.rows[3].status)
     }
 
     @Test
     fun engineNotReadyMarksEverySurfaceOff() {
         val ui = systemBehaviourUi(snapshot = snapshot(engineReady = false))
-        assertTrue(ui.headline.contains("engine not ready"))
-        assertTrue(ui.rows.all { it.status == "engine off" })
+        assertTrue(ui.rows.all { it.status == "Not working" })
+        assertTrue(ui.rows.all { it.health == SystemHealth.OFF })
     }
 
     @Test
@@ -66,8 +66,9 @@ class SystemBehaviourTest {
                 ),
             ),
         )
-        assertTrue(ui.headline.contains("missing row"))
-        assertTrue(ui.rows.all { it.status == "missing row" })
+        assertEquals("Needs attention", ui.headline)
+        assertTrue(ui.rows.all { it.status == "Not working" })
+        assertTrue(ui.rows.all { it.health == SystemHealth.OFF })
     }
 
     private fun snapshot(

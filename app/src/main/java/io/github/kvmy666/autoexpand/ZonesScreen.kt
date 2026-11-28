@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -207,13 +208,13 @@ internal fun ZonesTab(
 
     if (appPickerFor != null) {
         AppDialog(
-            title = "Pick an App",
+            title = stringResource(R.string.zones_pick_app),
             onDismiss = { appPickerFor = null },
-            dismissLabel = "Cancel",
+            dismissLabel = stringResource(R.string.common_cancel),
         ) {
             if (appList.isEmpty()) {
                 AppText(
-                    text = "Loading…",
+                    text = stringResource(R.string.common_loading),
                     style = AppTheme.type.bodySmall,
                     color = AppTheme.colors.muted,
                     modifier = Modifier.padding(vertical = 12.dp),
@@ -224,7 +225,6 @@ internal fun ZonesTab(
                         Column {
                             AppRow(
                                 title = app.name,
-                                description = app.pkg,
                                 onClick = {
                                     val key = appPickerFor ?: return@AppRow
                                     onActionChange(key, "open_app", app.pkg)
@@ -385,9 +385,9 @@ internal fun ZonesTab(
             else shortcutList.filter { it.label.contains(shortcutSearch, ignoreCase = true) }
 
         AppDialog(
-            title = "Pick an Anywhere Shortcut",
+            title = stringResource(R.string.zones_pick_shortcut),
             onDismiss = { shortcutPickerFor = null; shortcutSearch = "" },
-            dismissLabel = "Cancel",
+            dismissLabel = stringResource(R.string.common_cancel),
         ) {
             Column(Modifier.fillMaxWidth()) {
                 if (!shortcutsLoaded) {
@@ -395,14 +395,14 @@ internal fun ZonesTab(
                     Box(modifier = Modifier.fillMaxWidth().padding(24.dp),
                         contentAlignment = Alignment.Center) {
                         AppText(
-                            text = "Loading…",
+                            text = stringResource(R.string.common_loading),
                             style = AppTheme.type.bodySmall,
                             color = AppTheme.colors.muted,
                         )
                     }
                 } else if (shortcutTimedOut) {
                     AppText(
-                        "Could not read Anywhere data. Make sure Anywhere is installed and has been opened at least once.",
+                        stringResource(R.string.zones_anywhere_error),
                         modifier = Modifier.padding(8.dp),
                         style = AppTheme.type.bodySmall,
                         color = AppTheme.colors.muted,
@@ -413,10 +413,10 @@ internal fun ZonesTab(
                         catch (_: Exception) { false }
                     }
                     AppText(
-                        if (anywhereInstalled)
-                            "No cards in Anywhere yet. Create a card in Anywhere first, then come back here."
-                        else
-                            "Anywhere is not installed. Install it from the \"Power up with Anywhere\" card.",
+                        stringResource(
+                            if (anywhereInstalled) R.string.zones_anywhere_empty
+                            else R.string.zones_anywhere_missing,
+                        ),
                         modifier = Modifier.padding(8.dp),
                         style = AppTheme.type.bodySmall,
                         color = AppTheme.colors.muted,
@@ -425,7 +425,7 @@ internal fun ZonesTab(
                     AppTextField(
                         value = shortcutSearch,
                         onValueChange = { shortcutSearch = it },
-                        label = "Search",
+                        label = stringResource(R.string.zones_search),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                     )
@@ -455,23 +455,13 @@ internal fun ZonesTab(
         }
     }
 
-    // Introduction card ───────────────────────────────────────────────────────
-    AppPanel {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AppText(
-                "Status Bar Zones",
-                style = AppTheme.type.headline,
-                color = AppTheme.colors.ink,
-            )
-            AppText(
-                "Trigger actions by tapping the empty space next to your camera cutout. " +
-                "Quick access to flashlight, ringer modes, and any system shortcut — " +
-                "without unlocking your phone or opening any app.",
-                style = AppTheme.type.bodySmall,
-                color = AppTheme.colors.muted,
-            )
-        }
-    }
+    // One-line introduction ───────────────────────────────────────────────────
+    AppText(
+        stringResource(R.string.zones_intro),
+        style = AppTheme.type.body,
+        color = AppTheme.colors.muted,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
 
     // Anywhere Integration card ───────────────────────────────────────────────
     val anywhereInstalled = remember {
@@ -479,29 +469,27 @@ internal fun ZonesTab(
         catch (_: Exception) { false }
     }
     AppPanel {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AppText(
-                "Power up with Anywhere",
+                stringResource(R.string.zones_anywhere_title),
                 style = AppTheme.type.headline,
                 color = AppTheme.colors.ink,
             )
             AppText(
-                "Anywhere is a free, open-source app that lets you create shortcuts for almost any action " +
-                "on your phone — toggle VPN, run shell commands, launch hidden activities, and much more. " +
-                "Combined with Status Bar Zones, you can trigger any of these with a single tap.",
+                stringResource(R.string.zones_anywhere_desc),
                 style = AppTheme.type.bodySmall,
                 color = AppTheme.colors.muted,
             )
             if (anywhereInstalled) {
                 AppText(
-                    "Anywhere is installed ✓",
+                    stringResource(R.string.zones_anywhere_installed),
                     style = AppTheme.type.bodySmall,
-                    color = AppTheme.colors.ink,
+                    color = AppTheme.colors.statusWorking,
                 )
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppButton(
-                        label = "Download APK ↗",
+                        label = stringResource(R.string.zones_anywhere_download),
                         onClick = {
                             context.startActivity(
                                 Intent(Intent.ACTION_VIEW,
@@ -512,7 +500,7 @@ internal fun ZonesTab(
                         variant = AppButtonVariant.Outline,
                     )
                     AppButton(
-                        label = "GitHub ↗",
+                        label = stringResource(R.string.zones_anywhere_github),
                         onClick = {
                             context.startActivity(
                                 Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/zhaobozhen/Anywhere-"))
@@ -523,61 +511,24 @@ internal fun ZonesTab(
                     )
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                AppText(
-                    "How to create your first shortcut:",
-                    style = AppTheme.type.bodySmall,
-                    color = AppTheme.colors.muted,
-                )
-                val steps = listOf(
-                    "Open Anywhere → tap the green + button",
-                    "Pick a card type: App (Activity), URL Scheme, Shell, Broadcast, etc.",
-                    "Configure the card (e.g. pick WireGuard's main activity)",
-                    "Tap the green checkmark to save",
-                    "Return here → open any gesture dropdown",
-                    "Select \"Anywhere — Launch Shortcut...\"",
-                    "Pick your card from the list",
-                    "Tap the zone to trigger the card — no home screen shortcut needed",
-                )
-                steps.forEachIndexed { i, step ->
-                    AppText(
-                        text = "${i + 1}. $step",
-                        style = AppTheme.type.bodySmall,
-                        color = AppTheme.colors.muted,
-                        modifier = Modifier.padding(start = 8.dp)
-                    )
-                }
-                AppText(
-                    "Done — tap the zone to trigger your shortcut.",
-                    style = AppTheme.type.bodySmall,
-                    color = AppTheme.colors.ink,
-                    modifier = Modifier.padding(start = 8.dp, top = 4.dp)
-                )
-            }
         }
     }
 
     // Master toggle + size adjust card ────────────────────────────────────────
     AppPanel {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
-            SectionLabel("Status Bar Zones", accent = true)
+            SectionLabel(stringResource(R.string.home_zones_title), accent = true)
             ToggleRow(
-                title = "Enable Status Bar Zones",
-                description = "Tap zones on left and right of the camera cutout",
+                title = stringResource(R.string.zones_master_title),
+                description = stringResource(R.string.zones_master_desc),
                 checked = zonesEnabled,
                 onCheckedChange = onEnabledChange
             )
             Hairline(modifier = Modifier.padding(horizontal = 16.dp))
 
             if (!zonesPreviewActive) {
-                AppText(
-                    "Live colored overlay preview on status bar",
-                    style = AppTheme.type.bodySmall,
-                    color = AppTheme.colors.muted,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
                 AppButton(
-                    label = "Adjust Zone Sizes",
+                    label = stringResource(R.string.zones_preview_button),
                     onClick = { onPreviewActiveChange(true) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -590,7 +541,7 @@ internal fun ZonesTab(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     AppText(
-                        "Left zone: $zonesLeftPct%",
+                        stringResource(R.string.zones_left_width, zonesLeftPct),
                         style = AppTheme.type.body,
                         color = AppTheme.colors.ink,
                     )
@@ -602,7 +553,7 @@ internal fun ZonesTab(
                         steps = 39
                     )
                     AppText(
-                        "Right zone: $zonesRightPct%",
+                        stringResource(R.string.zones_right_width, zonesRightPct),
                         style = AppTheme.type.body,
                         color = AppTheme.colors.ink,
                     )
@@ -614,7 +565,7 @@ internal fun ZonesTab(
                         steps = 39
                     )
                     AppButton(
-                        label = "Done — Save Sizes",
+                        label = stringResource(R.string.zones_save_sizes),
                         onClick = onPreviewDone,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -625,7 +576,7 @@ internal fun ZonesTab(
 
     // Left Zone Actions ───────────────────────────────────────────────────────
     ZoneSideCard(
-        sideLabel = "Left Zone",
+        sideLabel = stringResource(R.string.zones_left),
         singleAction = zLSingle, doubleAction = zLDouble,
         tripleAction = zLTriple, longAction   = zLLong,
         appPkg = zLAppPkg, prefPrefix = "zones_left",
@@ -637,7 +588,7 @@ internal fun ZonesTab(
 
     // Right Zone Actions ──────────────────────────────────────────────────────
     ZoneSideCard(
-        sideLabel = "Right Zone",
+        sideLabel = stringResource(R.string.zones_right),
         singleAction = zRSingle, doubleAction = zRDouble,
         tripleAction = zRTriple, longAction   = zRLong,
         appPkg = zRAppPkg, prefPrefix = "zones_right",
@@ -653,8 +604,8 @@ internal fun ZonesTab(
     }
     AppPanel {
         ToggleRow(
-            title = "Haptic Feedback",
-            description = "Vibrate when a zone action fires",
+            title = stringResource(R.string.zones_haptic_title),
+            description = stringResource(R.string.zones_haptic_desc),
             checked = hapticEnabled,
             onCheckedChange = { v ->
                 hapticEnabled = v
@@ -685,10 +636,10 @@ internal fun ZoneSideCard(
             SectionLabel(sideLabel, accent = true)
 
             val gestures = listOf(
-                "single_tap_action" to "Single Tap"   to singleAction,
-                "double_tap_action" to "Double Tap"   to doubleAction,
-                "triple_tap_action" to "Triple Tap"   to tripleAction,
-                "long_press_action" to "Long Press"   to longAction,
+                "single_tap_action" to stringResource(R.string.zones_single) to singleAction,
+                "double_tap_action" to stringResource(R.string.zones_double) to doubleAction,
+                "triple_tap_action" to stringResource(R.string.zones_triple) to tripleAction,
+                "long_press_action" to stringResource(R.string.zones_long)   to longAction,
             )
 
             gestures.forEachIndexed { idx, (keyLabel, currentKey) ->
@@ -736,7 +687,7 @@ internal fun ActionDropdownRow(
 
     if (currentKey == "launch_shortcut") {
         if (shortcutData.isBlank()) {
-            displayText = "Anywhere — Launch Shortcut..."
+            displayText = stringResource(R.string.zones_shortcut_choose)
             displayColor = colors.ink
         } else {
             val parts = shortcutData.split("::", limit = 3)
@@ -748,17 +699,16 @@ internal fun ActionDropdownRow(
                 catch (_: Exception) { false }
             }
             if (pkgInstalled) {
-                displayText = "Anywhere — ${lbl.ifBlank { sid }}"
+                displayText = stringResource(R.string.zones_shortcut_label, lbl.ifBlank { sid })
                 displayColor = colors.ink
             } else {
-                displayText = "Card unavailable — re-bind"
+                displayText = stringResource(R.string.zones_shortcut_missing)
                 displayColor = colors.faint
             }
         }
     } else {
-        val baseName = ZoneAction.ALL.firstOrNull { it.first == currentKey }?.second ?: "No Action"
-        val appLabel = if (currentKey == "open_app" && appPkg.isNotBlank()) " ($appPkg)" else ""
-        displayText = baseName + appLabel
+        displayText = ZoneAction.ALL.firstOrNull { it.first == currentKey }?.second
+            ?: stringResource(R.string.zones_no_action)
         displayColor = colors.muted
     }
 
@@ -796,9 +746,9 @@ internal fun ActionDropdownRow(
 
     if (expanded) {
         AppDialog(
-            title = "Choose an action",
+            title = stringResource(R.string.zones_choose_action),
             onDismiss = { expanded = false },
-            dismissLabel = "Cancel",
+            dismissLabel = stringResource(R.string.common_cancel),
         ) {
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                 items(ZoneAction.ALL) { action ->

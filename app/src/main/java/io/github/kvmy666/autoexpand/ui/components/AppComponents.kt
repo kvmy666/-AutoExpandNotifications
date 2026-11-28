@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -69,7 +70,9 @@ import io.github.alexzhirkevich.cupertino.CupertinoSegmentedControlTab
 import io.github.alexzhirkevich.cupertino.CupertinoSwitch
 import io.github.alexzhirkevich.cupertino.CupertinoSwitchDefaults
 import io.github.alexzhirkevich.cupertino.ExperimentalCupertinoApi
+import io.github.kvmy666.autoexpand.R
 import io.github.kvmy666.autoexpand.ui.theme.AppTheme
+import io.github.kvmy666.autoexpand.ui.theme.areaAccent
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -142,12 +145,23 @@ fun Hairline(
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    AppText(
-        text = text.uppercase(),
+    Row(
         modifier = modifier,
-        style = AppTheme.type.label,
-        color = AppTheme.colors.muted,
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The area colour is the one signal a scanning user can follow.
+        Box(
+            Modifier
+                .size(width = 14.dp, height = 2.dp)
+                .background(areaAccent()),
+        )
+        Spacer(Modifier.width(8.dp))
+        AppText(
+            text = text.uppercase(),
+            style = AppTheme.type.label,
+            color = AppTheme.colors.muted,
+        )
+    }
 }
 
 /** A flat block delimited by a single hairline below; no card, no background fill. */
@@ -515,7 +529,7 @@ fun AppSwitch(
         colors = CupertinoSwitchDefaults.colors(
             thumbColor = colors.bg,
             disabledThumbColor = colors.muted,
-            checkedTrackColor = colors.ink,
+            checkedTrackColor = areaAccent(),
             checkedIconColor = colors.bg,
             uncheckedTrackColor = colors.controlTrackOff,
             uncheckedIconColor = colors.bg,
@@ -533,6 +547,7 @@ fun AppCheck(
 ) {
     val colors = AppTheme.colors
     CupertinoCheckBox(
+
         checked = checked,
         onCheckedChange = onCheckedChange,
         modifier = modifier,
@@ -586,13 +601,13 @@ fun AppDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppButton(
-                    dismissLabel ?: "Close",
+                    dismissLabel ?: stringResource(R.string.common_close),
                     onClick = onDismiss,
                     variant = AppButtonVariant.Ghost,
                 )
                 if (onConfirm != null) {
                     AppButton(
-                        confirmLabel ?: "OK",
+                        confirmLabel ?: stringResource(R.string.common_ok),
                         onClick = onConfirm,
                         variant = AppButtonVariant.Primary,
                     )

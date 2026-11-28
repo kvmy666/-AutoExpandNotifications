@@ -2,93 +2,373 @@
 <resources>
     <string name="app_name">Auto Expand</string>
 
-    <!-- Module status -->
-    <string name="module_active">Module is active</string>
-    <string name="module_inactive">Module is not active — enable in LSPosed and reboot</string>
+    <!-- Shared -->
+    <string name="module_active">Working</string>
+    <string name="module_inactive">Not working</string>
+    <string name="common_on">On</string>
+    <string name="common_off">Off</string>
+    <string name="common_close">Close</string>
+    <string name="common_ok">OK</string>
+    <string name="stepper_value">%1$s: %2$s×</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_loading">Loading…</string>
+    <string name="common_save">Save</string>
+    <string name="common_delete">Delete</string>
+    <string name="reboot_required">Restart the phone to apply changes.</string>
 
-    <!-- Feature toggles -->
-    <string name="expand_shade_title">Expand in notification shade</string>
-    <string name="expand_shade_desc">Auto-expand all notifications in the shade</string>
-    <string name="expand_headsup_title">Expand heads-up</string>
-    <string name="expand_headsup_desc">Show expanded layout in heads-up banners</string>
-    <string name="expand_lockscreen_title">Expand on lock screen</string>
-    <string name="expand_lockscreen_desc">Allow expanded notifications on the lock screen</string>
-    <string name="expand_group_parents_title">Open grouped notifications</string>
-    <string name="expand_group_parents_desc">Open every group automatically in the shade and on the lock screen, so its notifications are visible without tapping the arrow. Closing a group by hand keeps it closed.</string>
-    <string name="expand_group_children_title">Expand notifications inside a group</string>
-    <string name="expand_group_children_desc">Once a group is open, expand each notification inside it too. Off keeps them as single lines — the stock grouped look.</string>
-    <string name="disable_back_haptic_title">Disable back gesture haptic</string>
-    <string name="disable_back_haptic_desc">Suppress OxygenOS back swipe vibration</string>
+    <!-- Home -->
+    <string name="home_section_areas">WHAT YOU CAN CHANGE</string>
+    <string name="home_section_help">HELP</string>
+    <string name="home_section_debug">TESTING</string>
+    <string name="home_notifications_title">Notifications</string>
+    <string name="home_notifications_desc">Pop-ups, the shade and the lock screen</string>
+    <string name="home_keyboard_title">Keyboard</string>
+    <string name="home_keyboard_desc">Clipboard and cursor tools for Gboard</string>
+    <string name="home_snapper_title">Screenshots</string>
+    <string name="home_snapper_desc">Crop a screenshot and pin it on screen</string>
+    <string name="home_zones_title">Status bar</string>
+    <string name="home_zones_desc">Tap the top of the screen for quick actions</string>
+    <string name="home_system_title">Phone behaviour</string>
+    <string name="home_system_desc">Swipe vibration and screen timeout</string>
+    <string name="home_report_title">Report a problem</string>
+    <string name="home_report_desc">Check your setup and send a report</string>
+    <string name="home_support_title">Support</string>
+    <string name="home_support_desc">Help keep the app going</string>
+    <string name="home_github_title">GitHub</string>
+    <string name="home_github_desc">Open the project page</string>
+    <string name="home_telegram_title">Telegram</string>
+    <string name="home_telegram_desc">Join the chat group</string>
+    <string name="home_testing_title">Testing</string>
+    <string name="home_testing_desc">Send test notifications and reload the app</string>
+    <string name="home_version">v4.0.0 · Everything stays on your phone.</string>
+    <string name="hero_label_left">AUTOEXPAND</string>
+    <string name="hero_label_right">SETTINGS</string>
+    <string name="hero_title">Notifications open by themselves.</string>
+    <string name="hero_status_active">Working</string>
+    <string name="hero_status_inactive">Not working</string>
+    <string name="module_inactive_hint">Turn it on in LSPosed and restart the phone.</string>
+    <string name="root_title">Some tools need root</string>
+    <string name="root_desc">Status bar taps, screenshots and the lock screen need root. Grant it and reopen the app.</string>
+    <string name="support_title">Support the developer</string>
+    <string name="support_body">Pick an amount. PayPal opens.</string>
+    <string name="support_or_username">Or send to:</string>
+    <string name="support_amount_1">$1.99</string>
+    <string name="support_amount_2">$5</string>
+    <string name="support_amount_3">$10</string>
+    <string name="support_amount_4">$20</string>
+    <string name="support_username">@kroomfahd — tap to copy</string>
+    <string name="support_copied">Copied</string>
 
-    <!-- System Behavior -->
-    <string name="system_behavior_title">System Behavior</string>
-    <string name="keep_screen_on_title">Keep screen always on</string>
-    <string name="keep_screen_on_desc">Prevent the screen from ever turning off while it is on</string>
-    <string name="keep_screen_on_warning">Warning: keeping the screen permanently on may cause permanent pixel burn-in on OLED displays.</string>
-    <string name="global_search_enter_title">Search: Enter launches first result</string>
-    <string name="global_search_enter_desc">In the OnePlus global search, press Enter to open the first matching app</string>
-    <string name="disable_headsup_popup_title">Disable heads-up popup</string>
-    <string name="disable_headsup_popup_desc">Block mini-window/freeform launch when swiping on heads-up</string>
-
-    <!-- System color fix (OxygenOS custom colors) -->
-    <string name="system_color_fix_title">Fix custom color in system apps</string>
-    <string name="system_color_fix_desc">Stops toggles, the connected Wi-Fi icon and other system accents from turning white when you pick a Custom (wallpaper) color. Featured colors are left untouched.</string>
-
-    <!-- Excluded apps -->
-    <string name="excluded_apps_title">Excluded apps</string>
-    <string name="excluded_apps_desc_none">No apps excluded</string>
-    <string name="excluded_apps_desc_count">%d app(s) excluded</string>
-
-    <!-- App list -->
+    <!-- Notifications -->
+    <string name="notif_section_auto">OPEN NOTIFICATIONS</string>
+    <string name="expand_shade_title">Open notifications in the shade</string>
+    <string name="expand_shade_desc">All notifications open when you pull down.</string>
+    <string name="expand_headsup_title">Open pop-up notifications</string>
+    <string name="expand_headsup_desc">Pop-ups show the full message.</string>
+    <string name="headsup_max_lines_title">Lines in pop-ups</string>
+    <string name="headsup_max_lines_desc">0 shows the whole message.</string>
+    <string name="notif_limit_lines_title">Limit lines in the shade and lock screen</string>
+    <string name="notif_limit_lines_desc">Use the same line limit there too.</string>
+    <string name="expand_lockscreen_title">Open notifications on the lock screen</string>
+    <string name="expand_lockscreen_desc"></string>
+    <string name="notif_section_groups">GROUPS</string>
+    <string name="expand_group_parents_title">Open groups</string>
+    <string name="expand_group_parents_desc">Show the messages inside a group.</string>
+    <string name="expand_group_children_title">Open each message in a group</string>
+    <string name="expand_group_children_desc">Off keeps messages on one line.</string>
+    <string name="notif_section_popups">POP-UPS</string>
+    <string name="disable_headsup_popup_title">Block pop-up notifications</string>
+    <string name="disable_headsup_popup_desc">The notification still arrives in the shade.</string>
+    <string name="notif_section_advanced">IF SOMETHING LOOKS WRONG</string>
+    <string name="disable_headsup_hooks_title">Turn off pop-up changes</string>
+    <string name="disable_headsup_hooks_desc">Use this if pop-ups look blank or too large.</string>
+    <string name="notif_section_health">HOW IT WORKS NOW</string>
     <string name="search_hint">Search apps…</string>
+    <string name="excluded_apps_title">Apps to leave alone</string>
+    <string name="excluded_apps_desc_none">No apps chosen</string>
+    <string name="excluded_apps_desc_count">%1$d apps chosen</string>
+    <string name="notif_privacy_title">Send problem reports automatically</string>
+    <string name="notif_privacy_desc">Only when something fails. You can change this.</string>
 
-    <!-- Keyboard Enhancer -->
-    <string name="keyboard_enhancer_title">Keyboard Enhancer</string>
-    <string name="keyboard_enhancer_enabled_title">Enable keyboard toolbar</string>
-    <string name="keyboard_enhancer_enabled_desc">Inject a toolbar below Gboard — force-stop Gboard to apply changes</string>
+    <!-- System behaviour -->
+    <string name="sys_section_swipe">SWIPE</string>
+    <string name="disable_back_haptic_title">No vibration when swiping back</string>
+    <string name="disable_back_haptic_desc"></string>
+    <string name="sys_section_screen">SCREEN</string>
+    <string name="keep_screen_on_title">Keep the screen on</string>
+    <string name="keep_screen_on_desc">The screen stays on until you turn it off.</string>
+    <string name="keep_screen_on_warning">This can leave a permanent mark on OLED screens.</string>
+    <string name="sys_section_colours">COLOURS</string>
+    <string name="system_color_fix_title">Keep system icons coloured</string>
+    <string name="system_color_fix_desc">Keeps Wi-Fi and toggles from turning white.</string>
+    <string name="sys_section_search">SEARCH</string>
+    <string name="global_search_enter_title">Enter opens the first result</string>
+    <string name="global_search_enter_desc">In the phone’s search box.</string>
+    <string name="sys_section_reports">REPORTS</string>
+    <string name="system_reports_title">Send problem reports automatically</string>
+    <string name="system_reports_desc">Only when something fails. You can change this.</string>
+
+    <!-- Keyboard -->
+    <string name="keyboard_section_master">KEYBOARD TOOLBAR</string>
+    <string name="keyboard_enhancer_enabled_title">Show the toolbar</string>
+    <string name="keyboard_enhancer_enabled_desc">Adds a row above Gboard.</string>
+    <string name="keyboard_section_size">TOOLBAR SIZE</string>
     <string name="keyboard_toolbar_height_title">Toolbar height</string>
-    <string name="keyboard_toolbar_height_desc">Relative to key height (1.0× = same height as a key row)</string>
+    <string name="keyboard_toolbar_height_desc">Compared with one key row.</string>
+    <string name="keyboard_button_size_title">Button size</string>
+    <string name="keyboard_button_size_desc">Width of each button.</string>
     <string name="keyboard_buttons_title">TOOLBAR BUTTONS</string>
-    <string name="btn_clipboard_title">📋  Clipboard</string>
-    <string name="btn_clipboard_desc">Tap to open clipboard history popup</string>
-    <string name="btn_selectall_title">⬛  Select all</string>
-    <string name="btn_selectall_desc">Tap = select last word · Long-press = select all</string>
-    <string name="btn_cursor_title">← →  Cursor navigation</string>
-    <string name="btn_cursor_desc">Jump cursor to start or end of field</string>
-    <string name="btn_selectmode_title">🖍️  Select mode</string>
-    <string name="btn_selectmode_desc">Adds a toggle next to the stick. While it is on, dragging the stick — forwards or backwards — highlights text instead of just moving the cursor</string>
-    <string name="btn_shortcut_title">★  Text shortcut</string>
-    <string name="btn_shortcut_desc">Tap / long-press to insert preset text</string>
+    <string name="btn_clipboard_title">Clipboard</string>
+    <string name="btn_clipboard_desc">Open your clipboard history.</string>
+    <string name="keyboard_full_text_title">Show full text</string>
+    <string name="keyboard_full_text_desc">Off shows the first three lines.</string>
+    <string name="keyboard_images_title">Keep copied images</string>
+    <string name="keyboard_images_desc">Saved on this phone, never uploaded.</string>
+    <string name="keyboard_images_count_title">Images kept</string>
+    <string name="keyboard_images_mb_title">Space for images</string>
+    <string name="keyboard_images_note">Oldest unpinned images go first. Pinned images stay.</string>
+    <string name="keyboard_screenshot_note">The limits above also apply to screenshots.</string>
+    <string name="keyboard_screenshot_title">Keep screenshots</string>
+    <string name="keyboard_screenshot_desc">Every screenshot is saved to the clipboard vault.</string>
+    <string name="keyboard_screenshot_copy_title">Also copy the screenshot</string>
+    <string name="keyboard_screenshot_copy_desc">Your next paste is the screenshot.</string>
+    <string name="keyboard_paste_title">Paste button</string>
+    <string name="keyboard_paste_desc">Pastes the last copied item.</string>
+    <string name="btn_selectall_title">Select all</string>
+    <string name="btn_selectall_desc">Tap selects a word; hold selects all.</string>
+    <string name="btn_cursor_title">Cursor arrows</string>
+    <string name="btn_cursor_desc">Move the cursor to the start or end.</string>
+    <string name="keyboard_trackpad_title">Trackpad stick</string>
+    <string name="keyboard_trackpad_desc">Drag to move the cursor.</string>
+    <string name="keyboard_stick_haptics_title">Stick vibration</string>
+    <string name="keyboard_stick_haptics_desc">A small vibration as you drag.</string>
+    <string name="btn_selectmode_title">Select mode</string>
+    <string name="btn_selectmode_desc">Drag the stick to highlight text.</string>
+    <string name="btn_shortcut_title">Text shortcut</string>
+    <string name="btn_shortcut_desc">Tap or hold to insert your text.</string>
     <string name="keyboard_shortcut1_title">Shortcut 1 — tap</string>
-    <string name="keyboard_shortcut2_title">Shortcut 2 — long press</string>
-    <string name="keyboard_shortcut2_desc">Leave empty to disable long-press shortcut</string>
-    <string name="keyboard_clipboard_max_title">Max clipboard entries</string>
-    <string name="keyboard_clipboard_max_desc">Oldest non-pinned entries are pruned when limit is reached</string>
+    <string name="keyboard_shortcut2_title">Shortcut 2 — hold</string>
+    <string name="keyboard_shortcut2_desc">Leave empty to turn it off.</string>
+    <string name="keyboard_clipboard_max_title">Clipboard entries kept</string>
+    <string name="keyboard_clipboard_max_desc">Oldest unpinned items go first.</string>
+    <string name="keyboard_section_haptics">VIBRATION</string>
+    <string name="keyboard_vibration_off">Vibration: off</string>
+    <string name="keyboard_vibration_value">Vibration: %1$d%%</string>
+    <string name="keyboard_vibration_desc">For the stick and shake to undo.</string>
+    <string name="keyboard_section_undo">UNDO</string>
+    <string name="keyboard_undo_title">Undo deleted text</string>
+    <string name="keyboard_undo_desc">Bring back text you just deleted.</string>
+    <string name="keyboard_undo_button_title">Undo button</string>
+    <string name="keyboard_undo_button_desc">A button in the toolbar.</string>
+    <string name="keyboard_shake_title">Shake to undo</string>
+    <string name="keyboard_shake_desc">Shake the phone to bring text back.</string>
+    <string name="keyboard_shake_strength">Shake strength: %1$s×</string>
+    <string name="keyboard_shake_strength_desc">Higher is easier to trigger.</string>
+    <string name="keyboard_shake_unavailable_desc">This phone has no motion sensor. Use the Undo button.</string>
 
-    <!-- Screen Snapper settings -->
-    <string name="snapper_section_title">Screen Snapper</string>
-    <string name="snapper_tile_label">Screen Snapper</string>
-    <string name="snapper_enabled_title">Enable Screen Snapper</string>
-    <string name="snapper_enabled_desc">Activate via QS tile or edge button</string>
-    <string name="snapper_master_toggle_title">Enable Screen Snapper</string>
-    <string name="snapper_master_toggle_desc">Master switch — disables all Snapper activation methods</string>
-    <string name="snapper_activation_title">Activation method</string>
-    <string name="snapper_method_qs">QS tile</string>
-    <string name="snapper_method_edge">Edge button</string>
+    <!-- Screenshots / Snapper -->
+    <string name="snapper_section_title">SCREENSHOTS</string>
+    <string name="snapper_tile_label">Screenshots</string>
+    <string name="snapper_overlay_title">Allow drawing over apps</string>
+    <string name="snapper_overlay_desc">Needed for pinned screenshots.</string>
+    <string name="snapper_overlay_needed">Allow drawing over apps first.</string>
+    <string name="snapper_master_toggle_title">Turn on screenshots</string>
+    <string name="snapper_master_toggle_desc">Use the side button or the quick tile.</string>
+    <string name="snapper_activation_title">How to start</string>
+    <string name="snapper_method_qs">Quick tile</string>
+    <string name="snapper_method_edge">Side button</string>
     <string name="snapper_method_both">Both</string>
-    <string name="snapper_button_side_title">Edge button side</string>
+    <string name="snapper_button_side_title">Which side</string>
     <string name="snapper_side_left">Left</string>
     <string name="snapper_side_right">Right</string>
-    <string name="snapper_double_tap_title">Double-tap to dismiss</string>
-    <string name="snapper_double_tap_desc">Double-tap a floating snap to remove it</string>
-    <string name="snapper_history_limit_title">History limit</string>
-    <string name="snapper_history_limit_desc">Max number of snaps saved to history (0 = disabled)</string>
-    <string name="snapper_view_history">View Snap History</string>
+    <string name="snapper_double_tap_title">Double-tap to close</string>
+    <string name="snapper_double_tap_desc">Double-tap a pinned screenshot to close it.</string>
+    <string name="snapper_history_limit_title">Screenshots kept</string>
+    <string name="snapper_history_limit_desc">0 turns history off.</string>
+    <string name="snapper_view_history">Open screenshot history</string>
+    <string name="snapper_off_toast">Screenshots are turned off.</string>
+    <string name="snap_history_title">Saved screenshots</string>
+    <string name="snap_history_clear_title">Delete all screenshots?</string>
+    <string name="snap_history_clear_body">This deletes all %1$d saved screenshots.</string>
+    <string name="snap_history_empty">No screenshots saved yet</string>
+    <string name="snap_history_clear">Delete all</string>
+    <string name="snap_sheet_title">Screenshot</string>
+    <string name="snap_float">Pin on screen</string>
+    <string name="snap_open_gallery">Open in Gallery</string>
+    <string name="snap_save_gallery">Save to Gallery</string>
+    <string name="snap_share">Share</string>
+    <string name="snap_copy">Copy</string>
+    <string name="snap_extract_text">Extract text</string>
+    <string name="snap_remove">Remove from screen</string>
+    <string name="snap_delete">Delete</string>
+    <string name="snap_pinned">Pinned on screen</string>
+    <string name="snap_saved">Saved</string>
+    <string name="snap_save_failed">Could not save.</string>
+    <string name="snap_share_chooser">Share screenshot</string>
+    <string name="snap_capture_failed">Could not take the screenshot. Try again.</string>
+    <string name="snap_load_failed">Could not open the screenshot.</string>
+    <string name="snap_no_text">No text found in the selection.</string>
+    <string name="snap_text_copied">Text copied.</string>
+    <string name="snap_text_failed">Could not read the text.</string>
+    <string name="snap_no_image">No image.</string>
+    <string name="snap_image_copied">Image copied.</string>
+    <string name="snap_saved_to_gallery">Saved to the gallery.</string>
 
-    <!-- Heads-up max lines -->
-    <string name="headsup_max_lines_title">Heads-up max lines</string>
-    <string name="headsup_max_lines_desc">Cap visible text lines in expanded heads-up banners (0 = unlimited)</string>
+    <!-- Debug/testing -->
+    <string name="testing_permission_title">Notifications are off</string>
+    <string name="testing_permission_desc">Allow notifications to send tests.</string>
+    <string name="testing_permission_denied">Notifications are blocked. Allow them to send tests.</string>
+    <string name="testing_grant">Allow</string>
+    <string name="testing_delay_section">DELAY</string>
+    <string name="testing_delay_desc">Lock the screen before the notification arrives.</string>
+    <string name="testing_delay_now">Now</string>
+    <string name="testing_delay_value">%1$ds</string>
+    <string name="testing_send_section">SEND A TEST</string>
+    <string name="testing_clear">Clear test notifications</string>
+    <string name="testing_posted_delay">Posting in %1$ds. Lock the screen now.</string>
+    <string name="testing_diagnostics_section">TRACING</string>
+    <string name="testing_probe_title">Row log (tracing only)</string>
+    <string name="testing_probe_desc">Reads only. Leave it off.</string>
+    <string name="testing_verbose_title">Detailed log</string>
+    <string name="testing_verbose_desc">Writes every decision to the log.</string>
+    <string name="testing_reload_section">RELOAD</string>
+    <string name="testing_reload_desc">The screen flickers for a second.</string>
+    <string name="testing_reload_button">Reload now</string>
+    <string name="testing_reloading">Reloading…</string>
+    <string name="testing_reload_failed">Could not reload. Root is needed.</string>
+    <string name="testing_debug_title">Save a log</string>
+    <string name="testing_debug_desc">Tap Start, repeat the problem, then share the file.</string>
+    <string name="testing_debug_start">Start</string>
+    <string name="testing_debug_recording">Recording… %1$ds left</string>
+    <string name="testing_debug_capture">Start log capture</string>
+    <string name="testing_debug_failed">Could not save the log. Root is needed.</string>
+    <string name="testing_debug_chooser">Share log</string>
 
-    <!-- Snackbar -->
-    <string name="reboot_required">Reboot required for changes to take effect</string>
+    <!-- Ongoing notifications -->
+    <string name="channel_snapper_name">Screenshots</string>
+    <string name="channel_snapper_desc">Keeps screenshot capture ready.</string>
+    <string name="channel_zones_name">Status bar</string>
+    <string name="channel_zones_desc">Keeps status bar taps ready.</string>
+    <string name="channel_test_name">Test notifications</string>
+    <string name="channel_test_desc">Notifications sent from the testing screen.</string>
+    <string name="snapper_notification_title">Screenshots</string>
+    <string name="snapper_notification_ready">Ready to capture</string>
+    <string name="snapper_notification_pinned">%1$d screenshots pinned</string>
+    <string name="zones_notification_title">Status bar taps are on</string>
+
+    <!-- Support -->
+    <string name="support_close">Close</string>
+
+    <!-- What's new -->
+    <string name="whats_new_title">What’s new</string>
+    <string name="whats_new_line_1">Copied images can be saved next to your text.</string>
+    <string name="whats_new_line_2">Screenshots can be saved too.</string>
+    <string name="whats_new_line_3">You choose how many are kept.</string>
+    <string name="whats_new_got_it">Got it</string>
+    <string name="whats_new_dont_show">Don’t show this again</string>
+
+    <!-- Zones -->
+    <string name="zones_intro">Tap beside the camera to run an action.</string>
+    <string name="zones_anywhere_title">Anywhere shortcuts</string>
+    <string name="zones_anywhere_desc">Create a card in Anywhere, then pick it here.</string>
+    <string name="zones_anywhere_installed">Anywhere is installed</string>
+    <string name="zones_anywhere_download">Download</string>
+    <string name="zones_anywhere_github">GitHub</string>
+    <string name="zones_master_title">Turn on status bar taps</string>
+    <string name="zones_master_desc">Tap left or right of the camera.</string>
+    <string name="zones_preview_button">Adjust sizes</string>
+    <string name="zones_left_width">Left area: %1$d%%</string>
+    <string name="zones_right_width">Right area: %1$d%%</string>
+    <string name="zones_save_sizes">Save sizes</string>
+    <string name="zones_left">LEFT</string>
+    <string name="zones_right">RIGHT</string>
+    <string name="zones_single">Single tap</string>
+    <string name="zones_double">Double tap</string>
+    <string name="zones_triple">Triple tap</string>
+    <string name="zones_long">Hold</string>
+    <string name="zones_haptic_title">Vibrate on tap</string>
+    <string name="zones_haptic_desc"></string>
+    <string name="zones_pick_app">Choose an app</string>
+    <string name="zones_pick_shortcut">Choose an Anywhere shortcut</string>
+    <string name="zones_shortcut_missing">Not available. Pick it again.</string>
+    <string name="zones_shortcut_choose">Choose an Anywhere shortcut</string>
+    <string name="zones_shortcut_label">Anywhere — %1$s</string>
+    <string name="zones_no_action">No action</string>
+    <string name="zones_anywhere_error">Could not read Anywhere. Open it once, then try again.</string>
+    <string name="zones_anywhere_empty">No cards yet. Create one in Anywhere.</string>
+    <string name="zones_anywhere_missing">Anywhere is not installed.</string>
+    <string name="zones_search">Search</string>
+    <string name="zones_choose_action">Choose an action</string>
+
+    <!-- Report -->
+    <string name="report_title">Report a problem</string>
+    <string name="report_intro">Runs a quick check on your phone and sends the result to the developer.</string>
+    <string name="report_section_permission">PERMISSION</string>
+    <string name="report_consent_title">Send reports automatically</string>
+    <string name="report_consent_desc">Only when something fails.</string>
+    <string name="report_last_none">No report sent yet.</string>
+    <string name="report_last_today">Last report: today</string>
+    <string name="report_last_yesterday">Last report: yesterday</string>
+    <string name="report_last_days">Last report: %1$d days ago</string>
+    <string name="report_section_checks">WHAT WAS CHECKED</string>
+    <string name="report_progress">%1$d%% done</string>
+    <string name="report_summary_pending">Run the checks to see how your phone is doing.</string>
+    <string name="report_summary_passed">%1$d checks passed.</string>
+    <string name="report_summary_mixed">%1$d passed, %2$d need attention.</string>
+    <string name="report_summary_running">Checking…</string>
+    <string name="report_run">Check now</string>
+    <string name="report_running">Checking…</string>
+    <string name="report_send">Send report</string>
+    <string name="report_sending">Sending…</string>
+    <string name="report_send_failed">Could not send. Check your internet and try again.</string>
+    <string name="report_ticket_label">REPORT NUMBER</string>
+    <string name="report_copy_ticket">Copy report number</string>
+    <string name="report_ticket_copied">Report number copied</string>
+    <string name="report_status_pending">Waiting</string>
+    <string name="report_status_running">Checking</string>
+    <string name="report_status_passed">Passed</string>
+    <string name="report_status_failed">Failed</string>
+    <string name="report_status_skipped">Skipped</string>
+    <string name="report_test_hud_single">Pop-up opens by itself</string>
+    <string name="report_test_hud_update">Updated message stays open</string>
+    <string name="report_test_hud_group_summary_first">Group pop-up: summary first</string>
+    <string name="report_test_hud_group_child_first">Group pop-up: messages first</string>
+    <string name="report_test_hud_stale_fresh">New message replaces the old one</string>
+    <string name="report_test_hud_when_zero">Pop-up without a time</string>
+    <string name="report_test_hud_cancel">Dismissed pop-up leaves no trace</string>
+    <string name="report_test_hud_messaging">Chat pop-up</string>
+    <string name="report_test_hud_ongoing">Pinned message pop-up</string>
+    <string name="report_test_hud_custom">Custom notification</string>
+    <string name="report_test_shade_single">Shade opens a message</string>
+    <string name="report_test_shade_group">Shade opens a group</string>
+    <string name="report_test_lockscreen">Lock screen opens a message</string>
+    <string name="consent_title">Send problem reports?</string>
+    <string name="consent_body">If something fails, send: app version, phone model, screen details, Android and system version, setup details, test results and recent logs. No personal data. You can change this later.</string>
+    <string name="consent_no">No (%1$ds)</string>
+    <string name="consent_no_ready">No</string>
+    <string name="consent_yes">Yes</string>
+
+    <!-- Health panel (data-driven; values live in ui/report/SystemBehaviour.kt) -->
+    <string name="health_ok">Working</string>
+    <string name="health_partial">Some parts off</string>
+    <string name="health_off">Not working</string>
+    <string name="health_unknown">Not checked</string>
+    <string name="health_surface_popup">Pop-up notifications</string>
+    <string name="health_surface_shade">Notification shade</string>
+    <string name="health_surface_lock">Lock screen</string>
+    <string name="health_surface_groups">Groups</string>
+
+    <!-- Help -->
+    <string name="guide_privacy_title">Everything stays on your phone</string>
+    <string name="guide_privacy_desc">No data is sent anywhere.</string>
+    <string name="guide_notifications_title">Notifications</string>
+    <string name="guide_notifications_desc">Choose where notifications open. Groups and apps you leave alone are in Notifications.</string>
+    <string name="guide_keyboard_title">Keyboard</string>
+    <string name="guide_keyboard_desc">The toolbar appears above Gboard. Turn each button on or off.</string>
+    <string name="guide_screenshots_title">Screenshots</string>
+    <string name="guide_screenshots_desc">Start from the side button or the quick tile, then pin a crop on screen.</string>
+    <string name="guide_status_title">Status bar</string>
+    <string name="guide_status_desc">Tap left or right of the camera. Pick an action for each gesture.</string>
+    <string name="guide_setup_title">Setup</string>
+    <string name="guide_setup_desc">Turn on the module in LSPosed, then restart the phone.</string>
 </resources>

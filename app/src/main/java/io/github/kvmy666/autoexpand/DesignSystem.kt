@@ -1,14 +1,18 @@
 package io.github.kvmy666.autoexpand
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -16,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -27,6 +32,7 @@ import io.github.kvmy666.autoexpand.ui.components.AppSwitch
 import io.github.kvmy666.autoexpand.ui.components.AppText
 import io.github.kvmy666.autoexpand.ui.components.Hairline
 import io.github.kvmy666.autoexpand.ui.theme.AppTheme
+import io.github.kvmy666.autoexpand.ui.theme.areaAccent
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -90,12 +96,22 @@ fun SectionLabel(
     color: Color = AppTheme.colors.muted,
     accent: Boolean = false,
 ) {
-    AppText(
-        text = text.uppercase(),
+    Row(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-        style = AppTheme.type.label,
-        color = if (accent) AppTheme.colors.ink else color,
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(width = 14.dp, height = 2.dp)
+                .background(areaAccent()),
+        )
+        Spacer(Modifier.width(8.dp))
+        AppText(
+            text = text.uppercase(),
+            style = AppTheme.type.label,
+            color = if (accent) AppTheme.colors.ink else color,
+        )
+    }
 }
 
 /**
@@ -116,8 +132,13 @@ fun StepperRow(
         onMultiplierChange(2.0.pow(s / 10.0).toFloat())
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        AppText("$title: ${"%.2f".format(multiplier)}×  (step $step)", style = AppTheme.type.body)
-        AppText(description, style = AppTheme.type.bodySmall, color = AppTheme.colors.muted)
+        AppText(
+            stringResource(R.string.stepper_value, title, "%.2f".format(multiplier)),
+            style = AppTheme.type.body,
+        )
+        if (description.isNotBlank()) {
+            AppText(description, style = AppTheme.type.bodySmall, color = AppTheme.colors.muted)
+        }
         Row(
             Modifier.padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -185,7 +206,9 @@ internal fun ToggleRow(
     ) {
         Column(Modifier.weight(1f)) {
             AppText(title, style = AppTheme.type.body)
-            AppText(description, style = AppTheme.type.bodySmall, color = AppTheme.colors.muted)
+            if (description.isNotBlank()) {
+                AppText(description, style = AppTheme.type.bodySmall, color = AppTheme.colors.muted)
+            }
         }
         Spacer(Modifier.width(16.dp))
         AppSwitch(checked = checked, onCheckedChange = onCheckedChange)
@@ -221,7 +244,7 @@ internal fun ChoiceRow(
 fun StatePill(active: Boolean) {
     val colors = AppTheme.colors
     AppText(
-        text = if (active) "On" else "Off",
+        text = stringResource(if (active) R.string.common_on else R.string.common_off),
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .border(1.dp, colors.hairline, RoundedCornerShape(999.dp))

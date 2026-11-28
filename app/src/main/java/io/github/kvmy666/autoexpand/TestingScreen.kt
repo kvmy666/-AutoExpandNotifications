@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.kvmy666.autoexpand.ui.components.AppButton
 import io.github.kvmy666.autoexpand.ui.components.AppButtonVariant
@@ -64,28 +65,31 @@ internal fun TestingScreen(
         if (!granted) {
             Toast.makeText(
                 context,
-                "Notification permission denied — test notifications cannot be posted",
+                context.getString(R.string.testing_permission_denied),
                 Toast.LENGTH_LONG
             ).show()
         }
     }
 
     val delayValues = listOf(0, 5, 10, 15)
-    val delayLabels = delayValues.map { if (it == 0) "Now" else "${it}s" }
+    val delayLabels = delayValues.map {
+        if (it == 0) context.getString(R.string.testing_delay_now)
+        else context.getString(R.string.testing_delay_value, it)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
         if (!hasPermission) {
             AppPanel {
-                SectionLabel("Permission required", color = AppTheme.colors.ink)
+                SectionLabel(stringResource(R.string.testing_permission_title), color = AppTheme.colors.ink)
                 AppText(
-                    "POST_NOTIFICATIONS has not been granted, so nothing can be posted.",
+                    stringResource(R.string.testing_permission_desc),
                     style = AppTheme.type.body,
                     color = AppTheme.colors.muted,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 AppButton(
-                    label = "Grant permission",
+                    label = stringResource(R.string.testing_grant),
                     onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                     modifier = Modifier.fillMaxWidth().padding(16.dp)
                 )
@@ -94,10 +98,9 @@ internal fun TestingScreen(
 
         // ── Delay ─────────────────────────────────────────────────────────────
         AppPanel {
-            SectionLabel("Post delay")
+            SectionLabel(stringResource(R.string.testing_delay_section))
             AppText(
-                "Use a delay to lock the screen before the notification arrives — lock-screen " +
-                "behaviour can only be tested with a notification that lands while locked.",
+                stringResource(R.string.testing_delay_desc),
                 style = AppTheme.type.bodySmall,
                 color = AppTheme.colors.muted,
                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -112,7 +115,7 @@ internal fun TestingScreen(
 
         // ── Senders ───────────────────────────────────────────────────────────
         AppPanel {
-            SectionLabel("Send test notification", accent = true)
+            SectionLabel(stringResource(R.string.testing_send_section), accent = true)
             TestNotifier.Kind.entries.forEach { kind ->
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                     AppButton(
@@ -122,7 +125,7 @@ internal fun TestingScreen(
                             if (delaySeconds > 0) {
                                 Toast.makeText(
                                     context,
-                                    "Posting in ${delaySeconds}s — lock the screen now",
+                                    context.getString(R.string.testing_posted_delay, delaySeconds),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -139,7 +142,7 @@ internal fun TestingScreen(
                 }
             }
             AppButton(
-                label = "Clear all test notifications",
+                label = stringResource(R.string.testing_clear),
                 onClick = { TestNotifier.cancelAll(context) },
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 variant = AppButtonVariant.Outline
@@ -153,40 +156,36 @@ internal fun TestingScreen(
 
         // ── Diagnostics ───────────────────────────────────────────────────────
         AppPanel {
-            SectionLabel("Diagnostics")
+            SectionLabel(stringResource(R.string.testing_diagnostics_section))
             ToggleRow(
-                title = "Notification probe",
-                description = "Read-only. Logs full row state under tag AENotifProbe. " +
-                              "Changes no behaviour — leave OFF unless capturing a trace.",
+                title = stringResource(R.string.testing_probe_title),
+                description = stringResource(R.string.testing_probe_desc),
                 checked = probeEnabled,
                 onCheckedChange = { probeEnabled = it; onToggle("notif_probe_enabled", it) }
             )
             ToggleRow(
-                title = "Engine v2 verbose logging",
-                description = "Logs every v2 decision (expand / already / skip reason) under AENotif.",
+                title = stringResource(R.string.testing_verbose_title),
+                description = stringResource(R.string.testing_verbose_desc),
                 checked = v2Logging,
                 onCheckedChange = { v2Logging = it; onToggle("notif_debug_logging", it) }
             )
-            AppText(
-                "adb logcat -s AENotifProbe:D AENotif:D",
-                style = AppTheme.type.bodySmall,
-                color = AppTheme.colors.muted,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
         }
 
-        // ── SystemUI restart ──────────────────────────────────────────────────
+        // ── Module reload ─────────────────────────────────────────────────────
         AppPanel {
-            SectionLabel("Reload module")
+            SectionLabel(stringResource(R.string.testing_reload_section))
             AppText(
-                "Restarts SystemUI so newly-installed hook code loads without a reboot. " +
-                "The screen will flicker and the status bar will disappear for a second.",
+                stringResource(R.string.testing_reload_desc),
                 style = AppTheme.type.bodySmall,
                 color = AppTheme.colors.muted,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
             AppButton(
-                label = if (restarting) "Restarting…" else "Restart SystemUI",
+                label = if (restarting) {
+                    stringResource(R.string.testing_reloading)
+                } else {
+                    stringResource(R.string.testing_reload_button)
+                },
                 onClick = {
                     restarting = true
                     scope.launch {
@@ -195,7 +194,7 @@ internal fun TestingScreen(
                         if (!result.ok) {
                             Toast.makeText(
                                 context,
-                                "Restart failed — no root? ${result.output.take(80)}",
+                                context.getString(R.string.testing_reload_failed),
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -203,12 +202,6 @@ internal fun TestingScreen(
                 },
                 enabled = !restarting,
                 modifier = Modifier.fillMaxWidth().padding(16.dp)
-            )
-            AppText(
-                "Termux equivalent:\nsu -c 'pkill -TERM -f com.android.systemui'",
-                style = AppTheme.type.bodySmall,
-                color = AppTheme.colors.muted,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
         }
     }

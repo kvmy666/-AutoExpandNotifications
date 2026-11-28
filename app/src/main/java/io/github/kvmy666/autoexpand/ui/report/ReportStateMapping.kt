@@ -32,6 +32,7 @@ fun BackendReportUiState.toScreenState(): ReportUiState {
 }
 
 private fun ReportTestUi.toScreenTest(): ReportTest = ReportTest(
+    id = id,
     name = title,
     status = when (status) {
         SelfTestStatus.PENDING -> ReportTestStatus.Pending

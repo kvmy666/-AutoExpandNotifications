@@ -36,7 +36,7 @@ class SnapperTileService : TileService() {
         val masterOn = getSharedPreferences("prefs", Context.MODE_PRIVATE)
             .getBoolean("enable_snapper_entirely", true)
         if (!masterOn) {
-            Toast.makeText(this, "Screen Snapper is turned off", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.snapper_off_toast), Toast.LENGTH_SHORT).show()
             return
         }
         // EXTRA_QS_TRIGGERED is what tells the service to wait for this panel to finish

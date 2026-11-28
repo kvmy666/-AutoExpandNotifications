@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -79,11 +80,11 @@ private fun SnapHistoryScreen(onBack: () -> Unit) {
 
     if (showClearConfirm) {
         AppDialog(
-            title = "Clear all snaps?",
-            body = "This will permanently delete all ${entries.size} saved snaps from storage.",
+            title = stringResource(R.string.snap_history_clear_title),
+            body = stringResource(R.string.snap_history_clear_body, entries.size),
             onDismiss = { showClearConfirm = false },
-            dismissLabel = "Cancel",
-            confirmLabel = "Delete all",
+            dismissLabel = stringResource(R.string.common_cancel),
+            confirmLabel = stringResource(R.string.snap_history_clear),
             onConfirm = {
                 showClearConfirm = false
                 entries.forEach { File(it.filePath).delete() }
@@ -93,14 +94,14 @@ private fun SnapHistoryScreen(onBack: () -> Unit) {
         )
     }
 
-    AppScreen(title = "Snap history", onBack = onBack) {
+    AppScreen(title = stringResource(R.string.snap_history_title), onBack = onBack) {
         if (entries.isEmpty()) {
             Box(
                 modifier         = Modifier.fillMaxSize().navigationBarsPadding(),
                 contentAlignment = Alignment.Center
             ) {
                 AppText(
-                    text  = "No snaps saved yet",
+                    text  = stringResource(R.string.snap_history_empty),
                     style = AppTheme.type.body,
                     color = colors.muted,
                 )
@@ -115,7 +116,7 @@ private fun SnapHistoryScreen(onBack: () -> Unit) {
                     verticalAlignment     = Alignment.CenterVertically,
                 ) {
                     AppButton(
-                        label   = "Clear all",
+                        label   = stringResource(R.string.snap_history_clear),
                         onClick = { showClearConfirm = true },
                         variant = AppButtonVariant.Ghost,
                     )
@@ -152,7 +153,7 @@ private fun SnapHistoryScreen(onBack: () -> Unit) {
                                                 type = "image/png"
                                                 putExtra(Intent.EXTRA_STREAM, uri)
                                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            }, "Share snap"
+                                            }, context.getString(R.string.snap_share_chooser)
                                         ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                                     )
                                 }
@@ -164,7 +165,11 @@ private fun SnapHistoryScreen(onBack: () -> Unit) {
                                     putExtra(SnapperService.EXTRA_SNAP_PATH, entry.filePath)
                                 }
                                 context.startForegroundService(svc)
-                                Toast.makeText(context, "Snap pinned as overlay", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.snap_pinned),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
                             },
                             onOpenGallery = {
                                 val file = File(entry.filePath)
@@ -239,7 +244,7 @@ private fun SnapHistoryItem(
                     contentAlignment = Alignment.Center
                 ) {
                     AppText(
-                        text  = "Loading…",
+                        text  = stringResource(R.string.common_loading),
                         style = AppTheme.type.bodySmall,
                         color = colors.muted,
                     )
@@ -262,27 +267,34 @@ private fun SnapHistoryItem(
     }
 
     if (showMenu) {
+        val floatLabel = stringResource(R.string.snap_float)
+        val openLabel = stringResource(R.string.snap_open_gallery)
+        val saveLabel = stringResource(R.string.snap_save_gallery)
+        val shareLabel = stringResource(R.string.snap_share)
+        val deleteLabel = stringResource(R.string.snap_delete)
         AppChoiceSheet(
-            title    = "Snap",
-            options  = listOf("Float / Pin", "Open in Gallery", "Save to Gallery", "Share", "Delete"),
+            title    = stringResource(R.string.snap_sheet_title),
+            options  = listOf(floatLabel, openLabel, saveLabel, shareLabel, deleteLabel),
             selected = null,
             onSelect = { option ->
                 showMenu = false
                 when (option) {
-                    "Float / Pin"     -> onFloat()
-                    "Open in Gallery" -> onOpenGallery()
-                    "Save to Gallery" -> scope.launch {
+                    floatLabel -> onFloat()
+                    openLabel -> onOpenGallery()
+                    saveLabel -> scope.launch {
                         val saved = withContext(Dispatchers.IO) {
                             saveEntryToGallery(context, entry.filePath)
                         }
                         Toast.makeText(
                             context,
-                            if (saved) "Saved to gallery" else "Save failed",
+                            context.getString(
+                                if (saved) R.string.snap_saved else R.string.snap_save_failed,
+                            ),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    "Share"           -> onShare()
-                    "Delete"          -> onDelete()
+                    shareLabel -> onShare()
+                    deleteLabel -> onDelete()
                 }
             },
             onDismiss = { showMenu = false },

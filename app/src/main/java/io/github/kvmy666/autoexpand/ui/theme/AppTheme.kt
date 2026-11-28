@@ -51,6 +51,19 @@ data class AppColorTokens(
     val hairlineStrong: Color,
     /** Track of an OFF switch; kept >= 3:1 against bg/surface (WCAG 1.4.11). */
     val controlTrackOff: Color,
+    // One accent per area. Used only for that area's icon tile, section rule and
+    // the ON track of its switches. Never for body text.
+    val accentNotifications: Color,
+    val accentKeyboard: Color,
+    val accentScreenshots: Color,
+    val accentZones: Color,
+    val accentSystem: Color,
+    val accentReport: Color,
+    val accentGuide: Color,
+    // Status colours are the same meaning everywhere.
+    val statusWorking: Color,
+    val statusAttention: Color,
+    val statusError: Color,
     val isDark: Boolean,
 )
 
@@ -64,6 +77,16 @@ val DarkAppColors = AppColorTokens(
     hairline = Color(0xFF2A2C26),
     hairlineStrong = Color(0xFF3B3D35),
     controlTrackOff = Color(0xFF64675C),
+    accentNotifications = Color(0xFF7FB2FF),
+    accentKeyboard = Color(0xFFC4A2FF),
+    accentScreenshots = Color(0xFFFFB86B),
+    accentZones = Color(0xFF6FE39A),
+    accentSystem = Color(0xFF5EEAD4),
+    accentReport = Color(0xFFFF8A80),
+    accentGuide = Color(0xFF9C9B92),
+    statusWorking = Color(0xFF6FE39A),
+    statusAttention = Color(0xFFFFCC66),
+    statusError = Color(0xFFFF8A80),
     isDark = true,
 )
 
@@ -77,8 +100,36 @@ val LightAppColors = AppColorTokens(
     hairline = Color(0xFFDAD7CC),
     hairlineStrong = Color(0xFFC3C0B3),
     controlTrackOff = Color(0xFF6F6E64),
+    accentNotifications = Color(0xFF1F5FBF),
+    accentKeyboard = Color(0xFF6B3FA0),
+    accentScreenshots = Color(0xFFB45309),
+    accentZones = Color(0xFF1F7A3D),
+    accentSystem = Color(0xFF0F766E),
+    accentReport = Color(0xFFB3261E),
+    accentGuide = Color(0xFF6F6E64),
+    statusWorking = Color(0xFF1F7A3D),
+    statusAttention = Color(0xFF8A5A00),
+    statusError = Color(0xFFB3261E),
     isDark = false,
 )
+
+/**
+ * The accent of the area currently on screen. Components such as [AppSwitch] and the
+ * section rule read it; a screen sets it once, so no colour literal lives in a screen.
+ */
+val LocalAreaAccent = staticCompositionLocalOf { Color.Unspecified }
+
+@Composable
+@ReadOnlyComposable
+fun areaAccent(): Color {
+    val accent = LocalAreaAccent.current
+    return if (accent == Color.Unspecified) AppTheme.colors.ink else accent
+}
+
+@Composable
+fun ProvideAreaAccent(accent: Color, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalAreaAccent provides accent, content = content)
+}
 
 @Immutable
 data class AppTypographyTokens(

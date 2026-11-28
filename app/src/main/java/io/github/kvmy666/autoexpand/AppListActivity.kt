@@ -137,7 +137,7 @@ private fun AppListScreen(prefs: SharedPreferences, onBack: () -> Unit) {
                     contentAlignment = Alignment.Center
                 ) {
                     AppText(
-                        text = "Loading…",
+                        text = stringResource(R.string.common_loading),
                         style = AppTheme.type.bodySmall,
                         color = colors.muted,
                     )
@@ -180,13 +180,6 @@ private fun AppListScreen(prefs: SharedPreferences, onBack: () -> Unit) {
                                         text = app.name,
                                         style = AppTheme.type.body,
                                         color = colors.ink,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    AppText(
-                                        text = app.packageName,
-                                        style = AppTheme.type.bodySmall,
-                                        color = colors.muted,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )

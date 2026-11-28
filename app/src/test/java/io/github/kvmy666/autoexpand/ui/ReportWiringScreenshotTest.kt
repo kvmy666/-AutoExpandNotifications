@@ -71,7 +71,7 @@ class ReportWiringScreenshotTest {
                 // The 13-check list pushes the result off-screen; scroll to the wiring outcome
                 // so each state screenshot shows the summary, actions, ticket or FAILED reason.
                 when (name) {
-                    "done" -> composeRule.onNodeWithText("Copy ticket").performScrollTo()
+                    "done" -> composeRule.onNodeWithText("Copy report number").performScrollTo()
                     "relay-missing" -> composeRule.onNodeWithTag("report_send_error").performScrollTo()
                     else -> composeRule.onNodeWithTag("report_send").performScrollTo()
                 }
@@ -126,8 +126,8 @@ class ReportWiringScreenshotTest {
     )
 
     private fun tests(status: (Int) -> BackendTestStatus): List<BackendTestUi> =
-        TITLES.mapIndexed { index, title ->
-            BackendTestUi("t$index", title, status(index))
+        SelfTestId.entries.mapIndexed { index, id ->
+            BackendTestUi(id.wire, id.title, status(index))
         }
 
     private companion object {

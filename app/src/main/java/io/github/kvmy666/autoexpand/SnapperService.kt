@@ -151,10 +151,10 @@ class SnapperService : Service() {
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Screen Snapper")
+            .setContentTitle(getString(R.string.snapper_notification_title))
             .setContentText(
-                if (floatingSnaps.isEmpty()) "Ready to capture"
-                else "${floatingSnaps.size} snap(s) pinned"
+                if (floatingSnaps.isEmpty()) getString(R.string.snapper_notification_ready)
+                else getString(R.string.snapper_notification_pinned, floatingSnaps.size)
             )
             .setSmallIcon(android.R.drawable.ic_menu_crop)
             .setContentIntent(open)
@@ -409,7 +409,7 @@ class SnapperService : Service() {
                 lastSelRect = rect
                 captureAndCrop(rect) { bmp ->
                     if (bmp != null) handler.post { doFloat(bmp) }
-                    else handler.post { toast("Capture failed"); restoreUiAfterFailure() }
+                    else handler.post { toast(getString(R.string.snap_capture_failed)); restoreUiAfterFailure() }
                 }
             }
             onFullScreenPin = {
@@ -509,12 +509,12 @@ class SnapperService : Service() {
             lastSelRect = selRect
             captureAndCrop(selRect) { bmp ->
                 if (bmp != null) handler.post { doFloat(bmp) }
-                else handler.post { toast("Capture failed"); restoreUiAfterFailure() }
+                else handler.post { toast(getString(R.string.snap_capture_failed)); restoreUiAfterFailure() }
             }
             return
         }
         captureAndCrop(selRect) { bmp ->
-            if (bmp == null) { handler.post { toast("Capture failed"); restoreUiAfterFailure() }; return@captureAndCrop }
+            if (bmp == null) { handler.post { toast(getString(R.string.snap_capture_failed)); restoreUiAfterFailure() }; return@captureAndCrop }
             when (action) {
                 SnapperAction.COPY  -> handler.post { exportBitmap(bmp, action) { dismissAll(); stopSelfIfIdle() } }
                 SnapperAction.SAVE  -> handler.post { exportBitmap(bmp, action) { dismissAll(); stopSelfIfIdle() } }
@@ -540,7 +540,7 @@ class SnapperService : Service() {
     private fun floatSnapFromHistory(path: String) {
         Thread {
             val bmp = BitmapFactory.decodeFile(path)
-            if (bmp == null) { handler.post { toast("Could not load snap") }; return@Thread }
+            if (bmp == null) { handler.post { toast(getString(R.string.snap_load_failed)) }; return@Thread }
             handler.post {
                 val screen = windowManager.currentWindowMetrics.bounds
                 // Place it centred in the top portion of the screen
@@ -761,18 +761,18 @@ class SnapperService : Service() {
                 val text = result.text.trim()
                 Log.d(TAG, "OCR: ${text.length} chars extracted")
                 if (text.isBlank()) {
-                    toast("No text found in selection")
+                    toast(getString(R.string.snap_no_text))
                 } else {
                     val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("Snap OCR", text))
-                    toast("Copied text from selection")
+                    toast(getString(R.string.snap_text_copied))
                 }
                 onDone()
             }
             .addOnFailureListener { e ->
                 recognizer.close()
                 Log.e(TAG, "OCR failed: ${e.message}", e)
-                toast("Text recognition failed")
+                toast(getString(R.string.snap_text_failed))
                 onDone()
             }
     }
@@ -780,7 +780,7 @@ class SnapperService : Service() {
     // ── Export (Copy / Save / Share) ──────────────────────────────────────────────
 
     private fun exportBitmap(bmp: Bitmap?, action: SnapperAction, onDone: () -> Unit) {
-        if (bmp == null) { toast("No image"); return }
+        if (bmp == null) { toast(getString(R.string.snap_no_image)); return }
         Thread {
             try {
                 when (action) {
@@ -792,7 +792,7 @@ class SnapperService : Service() {
                 handler.post(onDone)
             } catch (e: Exception) {
                 Log.e(TAG, "Export $action failed: ${e.message}", e)
-                handler.post { toast("Failed: ${e.message}") }
+                handler.post { toast(getString(R.string.snap_save_failed)) }
             }
         }.start()
     }
@@ -803,7 +803,7 @@ class SnapperService : Service() {
         val uri  = FileProvider.getUriForFile(this, FILE_PROVIDER, file)
         val clip = ClipData.newUri(contentResolver, "Snap", uri)
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-        handler.post { toast("Image copied to clipboard") }
+        handler.post { toast(getString(R.string.snap_image_copied)) }
     }
 
     private fun saveToGallery(bmp: Bitmap) {
@@ -814,7 +814,7 @@ class SnapperService : Service() {
         }
         val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)
         uri?.let { contentResolver.openOutputStream(it)?.use { s -> bmp.compress(Bitmap.CompressFormat.PNG, 100, s) } }
-        handler.post { toast("Saved to gallery") }
+        handler.post { toast(getString(R.string.snap_saved_to_gallery)) }
     }
 
     private fun shareImage(bmp: Bitmap) {
@@ -826,7 +826,7 @@ class SnapperService : Service() {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }, "Share snap"
+            }, getString(R.string.snap_share_chooser)
         ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
         handler.post { startActivity(chooser) }
     }

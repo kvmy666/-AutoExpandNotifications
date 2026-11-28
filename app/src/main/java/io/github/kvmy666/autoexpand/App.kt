@@ -39,18 +39,18 @@ class App : Application() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(
             SnapperService.CHANNEL_ID,
-            "Screen Snapper",
+            getString(R.string.channel_snapper_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Keeps the Screen Snapper service running"
+            description = getString(R.string.channel_snapper_desc)
             setShowBadge(false)
         })
         manager.createNotificationChannel(NotificationChannel(
             StatusBarZonesService.CHANNEL_ID,
-            "Status Bar Zones",
+            getString(R.string.channel_zones_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Keeps the tap zones service running"
+            description = getString(R.string.channel_zones_desc)
             setShowBadge(false)
         })
         // Test channels — used only by the debug-build test-notification sender.
@@ -59,14 +59,14 @@ class App : Application() {
         if (BuildConfig.DEBUG) {
             manager.createNotificationChannel(NotificationChannel(
                 TestNotifier.CHANNEL_HIGH,
-                "Test notifications (heads-up)",
+                getString(R.string.channel_test_name),
                 NotificationManager.IMPORTANCE_HIGH
-            ).apply { description = "Debug-only: fires heads-up test notifications" })
+            ).apply { description = getString(R.string.channel_test_desc) })
             manager.createNotificationChannel(NotificationChannel(
                 TestNotifier.CHANNEL_LOW,
-                "Test notifications (silent)",
+                getString(R.string.channel_test_name),
                 NotificationManager.IMPORTANCE_LOW
-            ).apply { description = "Debug-only: shade-only test notifications, no banner" })
+            ).apply { description = getString(R.string.channel_test_desc) })
         }
     }
 }

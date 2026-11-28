@@ -88,8 +88,8 @@ internal fun SnapperSettingsCard(
         // ── Overlay permission warning ────────────────────────────────────────
         if (!hasOverlayPermission) {
             AppRow(
-                title = "Overlay Permission Required",
-                description = "Tap here to grant 'Display over other apps' — Snapper will not work without it.",
+                title = stringResource(R.string.snapper_overlay_title),
+                description = stringResource(R.string.snapper_overlay_desc),
                 trailing = { Chevron() },
                 onClick = { context.startActivity(grantOverlayIntent) }
             )
@@ -98,7 +98,7 @@ internal fun SnapperSettingsCard(
         ToggleRow(
             title           = stringResource(R.string.snapper_master_toggle_title),
             description     = if (hasOverlayPermission) stringResource(R.string.snapper_master_toggle_desc)
-                              else "Grant overlay permission first",
+                              else stringResource(R.string.snapper_overlay_needed),
             checked         = snapperMasterEnabled && hasOverlayPermission,
             onCheckedChange = { v ->
                 if (v && !hasOverlayPermission) {
@@ -182,51 +182,50 @@ internal fun DebugCard() {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_STREAM, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }, "Share Debug Log"
+                }, context.getString(R.string.testing_debug_chooser)
             ))
         } else {
-            Toast.makeText(context, "Capture failed — root may be needed", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                context,
+                context.getString(R.string.testing_debug_failed),
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
     if (showDialog) {
         AppDialog(
-            title = "Capture Debug Logs",
+            title = stringResource(R.string.testing_debug_title),
             onDismiss = { showDialog = false },
-            confirmLabel = "Start",
+            confirmLabel = stringResource(R.string.testing_debug_start),
             onConfirm = { showDialog = false; isCapturing = true },
-            dismissLabel = "Cancel",
-            body = "1. Tap Start — a 30-second timer begins\n" +
-                "2. Do the action that is NOT working\n" +
-                "   (e.g. long-press your status bar zone)\n" +
-                "3. Wait for the timer to finish\n" +
-                "4. Share the log file that appears\n\n" +
-                "Root access is required."
+            dismissLabel = stringResource(R.string.common_cancel),
+            body = stringResource(R.string.testing_debug_desc)
         )
     }
 
     AppPanel {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AppText(
-                "Capture Debug Logs",
+                stringResource(R.string.testing_debug_title),
                 style = AppTheme.type.headline,
                 color = AppTheme.colors.ink,
             )
             AppText(
-                text = "30-second log snapshot. Tap Start, reproduce the failing action, then share the file.",
+                text = stringResource(R.string.testing_debug_desc),
                 style = AppTheme.type.body,
                 color = AppTheme.colors.muted,
             )
             if (isCapturing) {
                 AppText(
-                    "Recording… ${countdown}s remaining",
+                    stringResource(R.string.testing_debug_recording, countdown),
                     style = AppTheme.type.bodySmall,
                     color = AppTheme.colors.ink,
                 )
                 AppProgress((30 - countdown) / 30f)
             } else {
                 AppButton(
-                    label = "Start Debug Capture",
+                    label = stringResource(R.string.testing_debug_capture),
                     onClick = { showDialog = true },
                     modifier = Modifier.fillMaxWidth(),
                 )

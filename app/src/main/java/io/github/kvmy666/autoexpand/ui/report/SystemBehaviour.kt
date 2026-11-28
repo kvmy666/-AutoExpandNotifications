@@ -5,11 +5,15 @@ import io.github.kvmy666.autoexpand.hook.notif.diag.DecisionRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagSnapshot
 import io.github.kvmy666.autoexpand.hook.notif.diag.HookStatRow
 
-/** One read-only row in the Notifications › System behaviour section. */
+/** How a surface is doing, in the same three colours used everywhere. */
+enum class SystemHealth { WORKING, PARTIAL, OFF, UNKNOWN }
+
+/** One read-only row in the Notifications › How it works now section. */
 data class SystemBehaviourRow(
     val title: String,
     val description: String,
     val status: String,
+    val health: SystemHealth,
 )
 
 data class SystemBehaviourUi(
@@ -30,7 +34,7 @@ private data class SurfaceSpec(
 
 private val SURFACES = listOf(
     SurfaceSpec(
-        title = "Heads-up",
+        title = "Pop-up notifications",
         surface = "HUD",
         caps = listOf(
             "showNotification", "onEntryAdded", "presenterOnExpandClicked", "notifyHeightChanged",
@@ -40,11 +44,10 @@ private val SURFACES = listOf(
         ),
         labelTokens = listOf("pinned", "headsup"),
         decisionTokens = listOf("ALLOW", "REPLACE", "VETO", "PINNED", "UNPINNED", "CANCELLED"),
-        staticDescription = "Expands the banner to the full body. Group children wait for the " +
-            "banner to end before collapsing.",
+        staticDescription = "Opens a pop-up to the full message.",
     ),
     SurfaceSpec(
-        title = "Shade",
+        title = "Notification shade",
         surface = "SHADE",
         caps = listOf("expansionWrite", "selectLayout", "calculateVisibleType"),
         hookTokens = listOf(
@@ -52,7 +55,7 @@ private val SURFACES = listOf(
         ),
         labelTokens = listOf("shade", "onNotificationUpdated", "onAttachedToWindow"),
         decisionTokens = emptyList(),
-        staticDescription = "Expands notifications on arrival. Group summaries open in place.",
+        staticDescription = "Opens notifications when they arrive.",
     ),
     SurfaceSpec(
         title = "Lock screen",
@@ -61,8 +64,7 @@ private val SURFACES = listOf(
         hookTokens = listOf("isExpanded", "setOnKeyguard"),
         labelTokens = listOf("isExpanded", "keyguard"),
         decisionTokens = listOf("READ_REWRITTEN"),
-        staticDescription = "Expands in place. Group expansion is skipped so neighbouring rows " +
-            "keep their space.",
+        staticDescription = "Opens notifications on the lock screen.",
     ),
     SurfaceSpec(
         title = "Groups",
@@ -73,16 +75,15 @@ private val SURFACES = listOf(
         hookTokens = listOf("setGroupExpanded", "collapseGroups", "addNotification"),
         labelTokens = listOf("swipe"),
         decisionTokens = listOf("EXPAND_GROUP", "GROUP_MEMORY"),
-        staticDescription = "The summary shows the newest message; children stay one line unless " +
-            "enabled above.",
+        staticDescription = "Opens a group when you open it.",
     ),
 )
 
 /**
- * Builds the System behaviour section from a live dump.
+ * Builds the How it works now section from a live dump.
  *
- * When [snapshot] is null the exact R6 static text is returned and [note] says why the live
- * dump is unavailable, so a missing SystemUI receiver is visible instead of silent.
+ * When [snapshot] is null the static text is returned and [note] says why the live check is
+ * unavailable, so a missing answer is visible instead of silent.
  */
 fun systemBehaviourUi(
     snapshot: DiagSnapshot?,
@@ -90,25 +91,24 @@ fun systemBehaviourUi(
     staleReason: String? = null,
 ): SystemBehaviourUi {
     if (snapshot == null) {
-        val reason = unavailableReason?.takeIf { it.isNotBlank() } ?: "no dump received"
         return SystemBehaviourUi(
-            headline = "Static description",
-            note = "Live dump unavailable ($reason); showing the static description.",
-            rows = SURFACES.map { SystemBehaviourRow(it.title, it.staticDescription, "—") },
+            headline = "Not checked yet",
+            note = "The live check is unavailable. Showing what usually happens.",
+            rows = SURFACES.map {
+                SystemBehaviourRow(
+                    title = it.title,
+                    description = it.staticDescription,
+                    status = "Not checked",
+                    health = SystemHealth.UNKNOWN,
+                )
+            },
         )
     }
 
     val requiredMissing = snapshot.missingRequired()
-    val engine = when {
-        !snapshot.runtime.engineReady -> "engine not ready"
-        requiredMissing.isNotEmpty() -> "engine ready, missing " +
-            requiredMissing.joinToString(",") { it.name }
-        else -> "engine ready"
-    }
-    val family = snapshot.runtime.family.ifBlank { "unknown" }
     val note = when {
-        staleReason != null -> "Live refresh unavailable ($staleReason); showing the last saved dump."
-        snapshot.truncated -> "Dump truncated; counts cover the retained rows only."
+        staleReason != null -> "Showing the last saved check."
+        snapshot.truncated -> "Some rows could not be read."
         else -> null
     }
     val rows = SURFACES.map { spec ->
@@ -120,54 +120,51 @@ fun systemBehaviourUi(
             spec.labelTokens.any { decision.label.contains(it, ignoreCase = true) } ||
                 spec.decisionTokens.any { decision.decision.equals(it, ignoreCase = true) }
         }
+        val health = health(snapshot, spec, hooks)
         SystemBehaviourRow(
             title = spec.title,
             description = description(counters, decisions),
-            status = status(snapshot, spec, hooks),
+            status = healthText(health),
+            health = health,
         )
     }
     return SystemBehaviourUi(
-        headline = "Live from SystemUI · $engine · family=$family",
+        headline = if (requiredMissing.isEmpty()) "Checked just now" else "Needs attention",
         note = note,
         rows = rows,
     )
 }
 
-private fun status(
+private fun health(
     snapshot: DiagSnapshot,
     spec: SurfaceSpec,
     hooks: List<HookStatRow>,
-): String {
-    if (!snapshot.runtime.engineReady) return "engine off"
-    val requiredMissing = snapshot.missingRequired()
-    if (requiredMissing.isNotEmpty()) {
-        return "missing " + requiredMissing.joinToString(",") { it.name }
-    }
-    val failed = hooks.filter { it.failures > 0 }
-    if (failed.isNotEmpty()) {
-        return "hook FAIL " + failed.take(2).joinToString(",") { it.name }
-    }
-    if (hooks.none { it.bound > 0 }) return "not bound"
+): SystemHealth {
+    if (!snapshot.runtime.engineReady) return SystemHealth.OFF
+    if (snapshot.missingRequired().isNotEmpty()) return SystemHealth.OFF
+    if (hooks.any { it.failures > 0 }) return SystemHealth.OFF
+    if (hooks.none { it.bound > 0 }) return SystemHealth.OFF
     val optionalMissing = spec.caps.mapNotNull { name ->
         snapshot.cap(name)?.takeIf { !it.present }?.name
     }
-    return if (optionalMissing.isEmpty()) "OK" else "partial " + optionalMissing.joinToString(",")
+    return if (optionalMissing.isEmpty()) SystemHealth.WORKING else SystemHealth.PARTIAL
+}
+
+private fun healthText(health: SystemHealth): String = when (health) {
+    SystemHealth.WORKING -> "Working"
+    SystemHealth.PARTIAL -> "Some parts off"
+    SystemHealth.OFF -> "Not working"
+    SystemHealth.UNKNOWN -> "Not checked"
 }
 
 private fun description(counters: List<CounterRow>, decisions: List<DecisionRow>): String {
+    if (counters.isEmpty() && decisions.isEmpty()) return "No activity yet."
     val applied = counters.sumOf { it.applied }
     val skipped = counters.sumOf { it.skipped }
     val failed = counters.sumOf { it.failed }
-    val writes = if (counters.isEmpty()) {
-        "no writes yet"
-    } else {
-        "$applied applied / $skipped skipped / $failed failed"
+    return buildString {
+        append(applied).append(" opened, ").append(skipped).append(" skipped")
+        if (failed > 0) append(", ").append(failed).append(" failed")
+        append('.')
     }
-    val last = decisions.lastOrNull()
-    val decision = if (last == null) {
-        "no decisions yet"
-    } else {
-        "last ${last.decision} (${last.reason})"
-    }
-    return "$writes · $decision"
 }

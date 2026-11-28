@@ -28,11 +28,11 @@ class SnapContextMenu(context: Context) : View(context) {
     private val cornerR  = (12f * density)
 
     private val items = listOf(
-        MenuItem("Copy",              SnapperAction.COPY,  false),
-        MenuItem("Save to gallery",   SnapperAction.SAVE,  false),
-        MenuItem("Share",             SnapperAction.SHARE, false),
-        MenuItem("Extract text",      SnapperAction.OCR,   false),
-        MenuItem("Remove from screen",null,                true)   // destructive
+        MenuItem(context.getString(R.string.snap_copy),              SnapperAction.COPY,  false),
+        MenuItem(context.getString(R.string.snap_save_gallery),      SnapperAction.SAVE,  false),
+        MenuItem(context.getString(R.string.snap_share),             SnapperAction.SHARE, false),
+        MenuItem(context.getString(R.string.snap_extract_text),      SnapperAction.OCR,   false),
+        MenuItem(context.getString(R.string.snap_remove),            null,                true)
     )
 
     val menuW = (196f * density).toInt()
