@@ -41,7 +41,7 @@ data class RowFacts(
     val childCollapseDone: Boolean = false,
     /**
      * SystemUI's own answer to "is this row drawn inside a group", read from the notification
-     * pipeline (`RowApi.pipelineGroupedOf`): its parent is a group that has a summary.
+     * pipeline (the adapter's grouped fact): its parent is a group that has a summary.
      *
      * `null` means the pipeline could not be read, and [isGroupChild] falls back to the group
      * key. Anything else would be a guess: the two disagree precisely for the notifications
@@ -195,7 +195,7 @@ object ExpandPolicy {
 
     /**
      * @param backedOff true when this key has already been re-applied and wiped again, so we
-     *        stop rather than fight SystemUI (see [RowStateStore]).
+     *        stop rather than fight SystemUI.
      */
     fun decide(facts: RowFacts, prefs: PrefsFacts, backedOff: Boolean): Decision {
         // SystemUI's HUD container and other pipeline-internal rows are not notifications.

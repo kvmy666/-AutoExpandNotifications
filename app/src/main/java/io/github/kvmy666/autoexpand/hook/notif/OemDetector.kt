@@ -76,7 +76,8 @@ object OemDetector {
     private fun prop(key: String): String = try {
         val cls = Class.forName("android.os.SystemProperties")
         (cls.getMethod("get", String::class.java).invoke(null, key) as? String).orEmpty()
-    } catch (_: Throwable) {
+    } catch (t: Throwable) {
+        Log.d(TAG, "resolver OEM prop $key unreadable (${t.javaClass.simpleName})")
         ""
     }
 

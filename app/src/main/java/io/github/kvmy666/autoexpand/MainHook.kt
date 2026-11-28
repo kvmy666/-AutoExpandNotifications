@@ -6,11 +6,11 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.kvmy666.autoexpand.hook.GlobalSearchHook
+import io.github.kvmy666.autoexpand.hook.HudSwipeToggle
 import io.github.kvmy666.autoexpand.hook.KeepScreenOnController
+import io.github.kvmy666.autoexpand.hook.MaxLinesClamp
 import io.github.kvmy666.autoexpand.hook.NotifProbe
-import io.github.kvmy666.autoexpand.hook.NotificationExpander
-import io.github.kvmy666.autoexpand.hook.notif.EngineSelection
-import io.github.kvmy666.autoexpand.hook.notif.NotifEngineV2
+import io.github.kvmy666.autoexpand.hook.notif.NotifHooks
 import io.github.kvmy666.autoexpand.hook.PrefsBridge
 import io.github.kvmy666.autoexpand.hook.SystemColorHook
 import io.github.kvmy666.autoexpand.hook.ZonesHook
@@ -32,14 +32,17 @@ class MainHook : IXposedHookLoadPackage {
     /** OxygenOS "Custom color" fix — mirrors the custom palette into the OEM type accent. */
     private val systemColor = SystemColorHook(prefs)
 
-    /** All notification expand/collapse behavior + the SystemUI notification hooks. */
-    private val notif = NotificationExpander(prefs)
+    /** The one adaptive notification engine: adapter + thin hooks, installed once. */
+    private val notif = NotifHooks(prefs)
 
-    /** Read-only diagnostic probe; inert unless notif_probe_enabled is ON. */
+    /** Swipe-down on a banner toggles it through the engine; the app is never launched. */
+    private val hudSwipe = HudSwipeToggle(prefs) { row -> notif.onSwipe(row) }
+
+    /** Messaging body line clamp, independent of the expand engine. */
+    private val maxLines = MaxLinesClamp(prefs)
+
+    /** Read-only diagnostic probe; installed only when `notif_probe_enabled` is ON. */
     private val notifProbe = NotifProbe(prefs)
-
-    /** Shade + lock-screen engine v2; installs only when notif_engine_v2 is ON. */
-    private val notifV2 = NotifEngineV2(prefs)
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         // Top-level safety net: any uncaught throwable must NOT propagate
@@ -88,12 +91,22 @@ class MainHook : IXposedHookLoadPackage {
                             // Answer the app's liveness ping — permission-free cross-ROM signal.
                             try { prefs.registerPingReceiver(app) } catch (_: Throwable) {}
                             // Only now are prefs actually readable, so this is the earliest
-                            // point the engine choice can be trusted. Still well before any
-                            // notification row exists.
+                            // point the engine can refresh its preference snapshot and context.
                             try {
-                                if (EngineSelection.isV2(prefs)) notifV2.install(lpparam)
+                                notif.onPrefsReady()
                             } catch (t: Throwable) {
-                                Log.e("AutoExpand", "notif engine v2 init failed: $t")
+                                Log.e("AutoExpand", "notif prefs refresh failed: $t")
+                            }
+                            // The probe hooks onLayout and is opt-in: consulting a pref on every
+                            // layout costs more than it is worth when the user never enables it.
+                            try {
+                                if (prefs.isOptInEnabled("notif_probe_enabled")) {
+                                    notifProbe.install(lpparam)
+                                } else {
+                                    Log.d("AENotifProbe", "probe off — not installed")
+                                }
+                            } catch (t: Throwable) {
+                                Log.e("AutoExpand", "notif probe init failed: $t")
                             }
                             zones.registerReceiver(app)
                             keepScreenOn.registerPrefReceiver(app)
@@ -119,17 +132,15 @@ class MainHook : IXposedHookLoadPackage {
             )
         } catch (_: Throwable) {}
 
-        // Notification expand/collapse hooks (single + grouped, shade/LS/heads-up).
-        // Heads-up and swipe-to-toggle always come from here; the shade/lock-screen drivers
-        // inside it stand down when v2 is enabled.
+        // The one notification engine (shade/LS/groups/HUD) plus its two separate features:
+        // the swipe toggle and the messaging line clamp. All are installed once here; the engine
+        // refreshes its prefs from the Application.onCreate hook above.
         notif.install(lpparam)
-
-        // Engine v2 is installed from the Application.onCreate hook instead, because the pref
-        // that selects it is only readable once prefs.loadFilePrefs() has run.
-
-        // Read-only state probe. Installed always, active only when the pref is ON.
-        try { notifProbe.install(lpparam) } catch (t: Throwable) {
-            Log.e("AutoExpand", "notif probe init failed: $t")
+        try { hudSwipe.install(lpparam) } catch (t: Throwable) {
+            Log.e("AutoExpand", "hud swipe init failed: $t")
+        }
+        try { maxLines.install(lpparam) } catch (t: Throwable) {
+            Log.e("AutoExpand", "max-lines init failed: $t")
         }
 
         // =====================================================

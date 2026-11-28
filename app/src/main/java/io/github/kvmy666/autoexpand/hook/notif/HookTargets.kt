@@ -1,17 +1,13 @@
 package io.github.kvmy666.autoexpand.hook.notif
 
 /**
- * The SystemUI classes the module hooks, as candidate lists per OEM.
+ * The SystemUI classes the module hooks, as candidate lists.
  *
- * The AOSP name is always first. OEM names after it are tried only when the AOSP one does not
- * load, which is what keeps the measured OxygenOS path byte-for-byte identical.
- *
- * **Every non-AOSP name in here must come from a decompiled APK.** There are currently none:
- * the earlier MiuiExpandableNotificationRow / SecExpandableNotificationRow entries were removed
- * because they were guesses from the design note, not evidence. A ROM whose row class is renamed
- * is handled by [DexKitBackend] searching for classes whose name still contains
+ * The AOSP name is always first. Every other name was verified by decompiling a shipped APK; a
+ * class is used when it is present, not because a brand string says so. A ROM whose row class is
+ * renamed is handled by [DexKitBackend] searching for classes whose name still contains
  * `ExpandableNotificationRow`; a fully renamed class stays unsupported and reports the missing
- * capability in `RowApi caps` instead of being hooked blindly.
+ * capability in the adapter's `caps` line instead of being hooked blindly.
  */
 object HookTargets {
 
@@ -40,24 +36,17 @@ object HookTargets {
      *    a final subclass that **overrides** `addNotification`. Hooking only the base would miss
      *    every call dispatched to the subclass, which is the one the shade actually uses here.
      *
-     * The pre-stack AOSP location is kept for old ROMs. Duplicate entries are dropped.
+     * The pre-stack AOSP location is kept for old ROMs. Every name is tried by presence; a missing
+     * class is skipped, never treated as a different brand. Duplicate entries are dropped.
      */
     fun childrenContainers(classLoader: ClassLoader): List<Class<*>> {
         val names = listOf(
             "com.android.systemui.statusbar.notification.stack.NotificationChildrenContainer",
             "com.android.systemui.statusbar.NotificationChildrenContainer",
-        ) + if (OemDetector.current == Oem.OPLUS) {
-            listOf("com.oplus.systemui.notification.row.oplusgroup.OplusNotificationChildrenContainer")
-        } else emptyList()
+            "com.oplus.systemui.notification.row.oplusgroup.OplusNotificationChildrenContainer",
+        )
         return names.mapNotNull { name -> HookTargetResolver.load(classLoader, name) }.distinct()
     }
-
-    /** Base container class, for callers that only need the type. */
-    fun childrenContainer(classLoader: ClassLoader): Class<*>? =
-        HookTargetResolver.findClass(classLoader, "childrenContainer", listOf(
-            "com.android.systemui.statusbar.notification.stack.NotificationChildrenContainer",
-            "com.android.systemui.statusbar.NotificationChildrenContainer",
-        ))
 
     // ── heads-up ─────────────────────────────────────────────────────────────
 
@@ -80,13 +69,12 @@ object HookTargets {
 
     /** Framework class, not SystemUI — present on every ROM. */
     fun messagingText(classLoader: ClassLoader): Class<*>? =
-        HookTargetResolver.findClass(classLoader, "messagingText",
-            listOf("com.android.internal.widget.MessagingTextMessage"))
+        HookTargetResolver.load(classLoader, "com.android.internal.widget.MessagingTextMessage")
 
-    /** OxygenOS-only swipe handler; absent elsewhere by design. */
-    fun oplusTouchHelper(classLoader: ClassLoader): Class<*>? {
-        if (OemDetector.current != Oem.OPLUS) return null
-        return HookTargetResolver.findClass(classLoader, "oplusTouchHelper",
-            listOf("com.oplus.systemui.notification.headsup.windowframe.OplusHeadsUpTouchHelper"))
-    }
+    /** OxygenOS-only swipe handler; tried by presence, absent elsewhere without a brand gate. */
+    fun oplusTouchHelper(classLoader: ClassLoader): Class<*>? =
+        HookTargetResolver.load(
+            classLoader,
+            "com.oplus.systemui.notification.headsup.windowframe.OplusHeadsUpTouchHelper",
+        )
 }

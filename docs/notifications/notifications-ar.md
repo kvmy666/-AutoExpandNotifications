@@ -341,7 +341,6 @@ ToggleRow ──> onToggle(key, value)
 | `headsup_max_lines` | `"5"` (0 = بلا حد) | `[11]` |
 | `excluded_apps` | `{}` | كل خطاف يمرّ بـ `shouldSkipNotification` |
 | `disable_headsup_hooks_enabled` | **OFF** (kill-switch) | يمنع `expandGroupIfNeeded` وفرع HU في `[3]` و`[11]` |
-| `ungroup_notifications_enabled` | ON | **لا شيء — لا يقرؤه أي خطاف** (انظر §8.1) |
 
 **سلوك الـ kill-switch دقيق ومقصود:** عند تفعيله، تبقى **الإشعارات المفردة** في الـ HUD تتوسّع طبيعيًا؛ ما يتوقّف هو مسار **مجموعات** الـ HUD فقط (يبقى الأب على السلوك الافتراضي للـ ROM). لهذا `shouldSkipNotification` لا يستشير هذا المفتاح — التعليق عند السطر 229 يوثّق ذلك صراحةً.
 
@@ -447,13 +446,6 @@ ToggleRow ──> onToggle(key, value)
 ---
 
 ## 8. الديون التقنية والملاحظات المفتوحة
-
-### 8.1 `ungroup_notifications_enabled` — مفتاح ميّت (حُذف)
-
-- كان معرَّفًا في `MainActivity.kt` ومعروضًا في `SettingsScreens.kt` مع نصوص في `strings.xml`.
-- **لم يقرأه أي خطاف**، ولم يكن هناك تنفيذ فعلي لفصل المجموعات.
-- **حُذف بالكامل** (الواجهة، القيمة الافتراضية، بلوك الترقية، النصوص، وادّعاء README) في
-  commit التنظيف. لا تُعِد إدخاله دون تنفيذ حقيقي.
 
 ### 8.2 رسالة "reboot required" مضلِّلة جزئيًا
 

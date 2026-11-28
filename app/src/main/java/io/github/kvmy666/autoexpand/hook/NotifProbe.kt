@@ -115,6 +115,10 @@ class NotifProbe(private val prefs: PrefsBridge) {
     }
 
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
+        if (!on()) {
+            Log.d(TAG, "probe off — not installed")
+            return
+        }
         val rowClass = try { XposedHelpers.findClass(ROW, lpparam.classLoader) } catch (t: Throwable) {
             Log.e(TAG, "row class not found: $t"); return
         }

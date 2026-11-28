@@ -1,6 +1,5 @@
 package io.github.kvmy666.autoexpand.hook.notif.spec
 
-import io.github.kvmy666.autoexpand.hook.notif.EngineSelection
 import io.github.kvmy666.autoexpand.hook.notif.PrefsFacts
 import io.github.kvmy666.autoexpand.hook.notif.fake.FakeEntry
 import io.github.kvmy666.autoexpand.hook.notif.fake.FakePinnedStatus
@@ -579,37 +578,6 @@ abstract class EngineContractTest(private val factory: EngineFactory) {
     // ═══════════════════════════════════════════════════════════════════════
 
     /**
-     * X3 — "mode changed without a restart: no silent switch".
-     *
-     * The resolver is pure and the process answer is cached (`EngineSelection.kt:35-37,63-79`).
-     * The cache lifetime itself is a private field; this asserts the rule the cache resolves:
-     * an explicit mode always wins and a legacy boolean only counts when no mode was written.
-     */
-    protected fun assertX3EngineSelectionIsStable() {
-        assertEquals(EngineSelection.Mode.V1, EngineSelection.resolveMode("v1", true))
-        assertEquals(EngineSelection.Mode.V2, EngineSelection.resolveMode("v2", false))
-        assertEquals(EngineSelection.Mode.AUTO, EngineSelection.resolveMode("auto", true))
-        assertEquals(EngineSelection.Mode.AUTO, EngineSelection.resolveMode("AUTO", null))
-        assertEquals(EngineSelection.Mode.AUTO, EngineSelection.resolveMode("engine3", null))
-    }
-
-    /**
-     * X1 — "boot on OOS16: one adaptive engine, v2".
-     *
-     * Auto is the absent-pref answer and the legacy boolean migrates to V2/V1; the brand rule
-     * itself is device-only (`DEV-X1`) because it reads `Build`/`SystemProperties`.
-     */
-    protected fun assertX1EngineAutoResolves() {
-        assertEquals(EngineSelection.Mode.AUTO, EngineSelection.resolveMode(null, null))
-        assertEquals(EngineSelection.Mode.V2, EngineSelection.resolveMode(null, true))
-        assertEquals(EngineSelection.Mode.V1, EngineSelection.resolveMode(null, false))
-        assertEquals(
-            "an explicit mode is not overridden by the legacy boolean",
-            EngineSelection.Mode.AUTO, EngineSelection.resolveMode("auto", true),
-        )
-    }
-
-    /**
      * X5 / X10 — "every failure logs its reason; one writer per property".
      *
      * Drives one event of every type and asserts:
@@ -673,25 +641,27 @@ abstract class EngineContractTest(private val factory: EngineFactory) {
     }
 
     /**
-     * X9 — "both engines installed: one effective writer".
+     * X9 — "one adaptive engine: one installed engine, one active writer".
      *
-     * The live process installs Engine 1 unconditionally and Engine 2 when selected
-     * (`MainHook.kt:94,125`), but Engine 1's notification bodies early-return under V2
-     * (`NotificationExpander.kt:420` `v2OwnsHud`). The contract is one *active* writer per
-     * surface, not one install.
+     * The single-engine build installs one engine and that engine owns every surface. This
+     * replaces the old two-engine census: there is no gated Engine 1 left to count.
      */
-    protected fun assertX9OneActiveWriterPerSurface() {
+    protected fun assertX9OneEnginePerSurface() {
         val e = engine()
         val out = e.install(engine1 = true, engine2 = true)
         assertEquals("X9: install reports", SpecDecision.INSTALLED, out.decision)
         val plan = e.installPlan
         assertEquals(
-            "X9: both engines are installed",
-            setOf("engine1", "engine2"), plan.installed.map { it.name }.toSet(),
+            "X9: exactly one engine is installed",
+            1, plan.installed.size,
         )
-        assertTrue(
-            "X9: Engine 1's notification bodies are gated under V2",
-            plan.installed.first { it.name == "engine1" }.gatedUnderV2,
+        assertEquals(
+            "X9: the installed engine is the single adaptive engine",
+            "autoexpand", plan.installed.single().name,
+        )
+        assertFalse(
+            "X9: the single engine is not gated behind another",
+            plan.installed.single().gatedUnderV2,
         )
         assertEquals(
             "X9: one active writer across every surface",
@@ -699,17 +669,10 @@ abstract class EngineContractTest(private val factory: EngineFactory) {
         )
         for (surface in Surface.entries) {
             assertEquals(
-                "X9: ${surface.label} is written by Engine 2",
-                "engine2", plan.activeWriter[surface],
+                "X9: ${surface.label} is written by the one engine",
+                "autoexpand", plan.activeWriter[surface],
             )
         }
-
-        val onlyE1 = engine()
-        onlyE1.install(engine1 = true, engine2 = false)
-        assertEquals(
-            "X9: an Engine-1-only install still has one writer",
-            "engine1", onlyE1.installPlan.activeWriter[Surface.SHADE],
-        )
     }
 
     /**

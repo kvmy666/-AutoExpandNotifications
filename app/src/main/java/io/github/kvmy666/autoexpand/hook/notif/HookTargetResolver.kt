@@ -20,7 +20,7 @@ import java.lang.reflect.Modifier
  *
  * Field renames are **not** shape-matched: a boolean field is indistinguishable from dozens of
  * others, and a wrong one would corrupt row state silently. Fields keep the exact-name walk, and
- * a ROM that renames them reports the capability as missing in [RowApi.caps].
+ * a ROM that renames them reports the capability as missing in the adapter's `caps` line.
  *
  * Every miss is logged once at install; nothing here throws at call time.
  */
@@ -37,11 +37,15 @@ object HookTargetResolver {
     /**
      * Tries the candidate names in order, then DexKit on the SystemUI APK.
      *
-     * [logical] is only used for the log line; callers pass the same string as [RowApi.caps].
+     * [logical] is only used for the log line; callers pass the same string as the adapter's
+     * `caps` line.
      */
     fun findClass(classLoader: ClassLoader, logical: String, names: List<String>): Class<*>? {
         for (name in names) {
-            val cls = try { classLoader.loadClass(name) } catch (_: Throwable) { null }
+            val cls = try { classLoader.loadClass(name) } catch (t: Throwable) {
+                Log.d(TAG, "resolver $logical: candidate $name unreadable (${t.javaClass.simpleName})")
+                null
+            }
             if (cls != null) {
                 if (name != names.first()) Log.i(TAG, "resolver $logical=$name (fallback candidate)")
                 return cls
@@ -75,7 +79,10 @@ object HookTargetResolver {
 
     /** Nullable class load, for optional capabilities. */
     fun load(classLoader: ClassLoader, name: String): Class<*>? =
-        try { classLoader.loadClass(name) } catch (_: Throwable) { null }
+        try { classLoader.loadClass(name) } catch (t: Throwable) {
+            Log.d(TAG, "resolver class $name unreadable (${t.javaClass.simpleName})")
+            null
+        }
 
     // ── methods ──────────────────────────────────────────────────────────────
 
@@ -98,7 +105,9 @@ object HookTargetResolver {
             for (name in names) {
                 try {
                     return c.getDeclaredMethod(name, *paramTypes.toTypedArray()).apply { isAccessible = true }
-                } catch (_: Throwable) { /* try next */ }
+                } catch (t: Throwable) {
+                    Log.d(TAG, "resolver ${c.name}.$name exact miss (${t.javaClass.simpleName})")
+                }
             }
             c = c.superclass
         }
@@ -108,7 +117,10 @@ object HookTargetResolver {
         val candidates = mutableListOf<Method>()
         c = cls
         while (c != null && c != Any::class.java) {
-            for (m in try { c.declaredMethods } catch (_: Throwable) { emptyArray() }) {
+            for (m in try { c.declaredMethods } catch (t: Throwable) {
+                Log.d(TAG, "resolver ${c.name}.declaredMethods unreadable (${t.javaClass.simpleName})")
+                emptyArray()
+            }) {
                 if (!shapeMatches(m, paramTypes, returnType)) continue
                 val lowerName = m.name.lowercase()
                 if (hints.none { lowerName.contains(it.lowercase()) }) continue
@@ -172,7 +184,10 @@ object HookTargetResolver {
         val out = mutableListOf<Method>()
         var c: Class<*>? = cls
         while (c != null && c != Any::class.java) {
-            for (m in try { c.declaredMethods } catch (_: Throwable) { emptyArray() }) {
+            for (m in try { c.declaredMethods } catch (t: Throwable) {
+                Log.d(TAG, "resolver ${c.name}.declaredMethods unreadable (${t.javaClass.simpleName})")
+                emptyArray()
+            }) {
                 if (Modifier.isStatic(m.modifiers) || Modifier.isAbstract(m.modifiers)) continue
                 if (!m.name.contains(hint, ignoreCase = true)) continue
                 if (paramCount != null && m.parameterTypes.size != paramCount) continue
@@ -191,7 +206,9 @@ object HookTargetResolver {
             for (name in names) {
                 try {
                     return c.getDeclaredField(name).apply { isAccessible = true }
-                } catch (_: Throwable) { /* try next */ }
+                } catch (t: Throwable) {
+                    Log.d(TAG, "resolver ${c.name}.$name field miss (${t.javaClass.simpleName})")
+                }
             }
             c = c.superclass
         }
@@ -209,7 +226,10 @@ object HookTargetResolver {
         val matches = mutableListOf<Field>()
         var c: Class<*>? = cls
         while (c != null && c != Any::class.java) {
-            for (f in try { c.declaredFields } catch (_: Throwable) { emptyArray() }) {
+            for (f in try { c.declaredFields } catch (t: Throwable) {
+                Log.d(TAG, "resolver ${c.name}.declaredFields unreadable (${t.javaClass.simpleName})")
+                emptyArray()
+            }) {
                 if (Modifier.isStatic(f.modifiers)) continue
                 if (f.type != type) continue
                 if (hint != null && !f.name.contains(hint, ignoreCase = true)) continue

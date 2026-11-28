@@ -26,12 +26,10 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,19 +69,6 @@ import java.util.concurrent.TimeUnit
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.graphics.graphicsLayer
-import io.github.kvmy666.autoexpand.hook.notif.EngineSelection
-
-/**
- * The engine the UI should show as selected.
- *
- * Mirrors [EngineSelection.resolveMode]: an explicit `notif_engine_mode` wins, otherwise a
- * legacy `notif_engine_v2` value is displayed as the equivalent mode, otherwise Auto.
- */
-private fun engineModeFromPrefs(prefs: SharedPreferences): EngineSelection.Mode {
-    val legacy = if (prefs.contains(EngineSelection.LEGACY_V2_KEY))
-        prefs.getBoolean(EngineSelection.LEGACY_V2_KEY, true) else null
-    return EngineSelection.resolveMode(prefs.getString(EngineSelection.MODE_KEY, null), legacy)
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,8 +102,6 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
     var systemColorFixEnabled by remember { mutableStateOf(prefs.getBoolean("system_color_fix_enabled", true)) }
     var globalSearchEnterEnabled by remember { mutableStateOf(prefs.getBoolean("global_search_enter_launch_enabled", false)) }
     var headsupPopupEnabled by remember { mutableStateOf(prefs.getBoolean("disable_headsup_popup_enabled", true)) }
-    var engineMode        by remember { mutableStateOf(engineModeFromPrefs(prefs)) }
-    var engineRestarting  by remember { mutableStateOf(false) }
     var excludedCount      by remember { mutableIntStateOf(prefs.getStringSet("excluded_apps", emptySet())?.size ?: 0) }
     var headsUpMaxLines    by remember { mutableStateOf(prefs.getString("headsup_max_lines", "5") ?: "5") }
     var maxLinesShade      by remember { mutableStateOf(prefs.getBoolean("max_lines_shade_enabled", true)) }
@@ -334,77 +317,6 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
 
                     // ── Notifications ─────────────────────────────────────────────
                     "notifications" -> {
-                        // ── Expand engine (first: it decides how everything below behaves) ──
-                        SettingsCard {
-                            SectionLabel("Expand engine")
-                            Text(
-                                text = "There are two ways to open a notification. " +
-                                    "If one looks wrong on your phone, try the other.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                EngineSelection.Mode.entries.forEach { mode ->
-                                    FilterChip(
-                                        selected = engineMode == mode,
-                                        onClick  = {
-                                            engineMode = mode
-                                            onStringPref(EngineSelection.MODE_KEY, mode.pref)
-                                        },
-                                        label    = { Text(mode.label) }
-                                    )
-                                }
-                            }
-                            Text(
-                                text = when (engineMode) {
-                                    EngineSelection.Mode.AUTO ->
-                                        "Auto picks the option that suits your phone. " +
-                                            "You do not need to do anything."
-                                    EngineSelection.Mode.V1 ->
-                                        "Engine 1 is the older way. It taps the arrow for you. " +
-                                            "It works on most phones, but on some it can flicker " +
-                                            "or open an older chat."
-                                    EngineSelection.Mode.V2 ->
-                                        "Engine 2 is the newer way. It reads what the " +
-                                            "notification is doing and opens the newest chat. " +
-                                            "Best on OxygenOS/ColorOS 16, HyperOS and Android 16."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                            )
-                            Text(
-                                text = "Not sure which one? Try Engine 1, tap the button below, " +
-                                    "and send yourself a message. Then do the same with Engine 2. " +
-                                    "Keep the one that opens the whole message without flicker.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                            )
-                            Button(
-                                onClick = {
-                                    engineRestarting = true
-                                    scope.launch {
-                                        val result = withContext(Dispatchers.IO) { RootShell.restartSystemUi() }
-                                        engineRestarting = false
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        snackbarHostState.showSnackbar(
-                                            if (result.ok) "SystemUI restarting — engine choice applied"
-                                            else "Restart failed — no root? ${result.output.take(80)}"
-                                        )
-                                    }
-                                },
-                                enabled  = !engineRestarting,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                            ) { Text(if (engineRestarting) "Restarting…" else "Apply & restart SystemUI") }
-                        }
-
                         // ── Auto-expand ──
                         SettingsCard {
                             SectionLabel("Auto-expand")
