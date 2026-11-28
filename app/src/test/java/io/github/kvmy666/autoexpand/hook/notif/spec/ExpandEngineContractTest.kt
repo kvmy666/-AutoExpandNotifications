@@ -36,7 +36,7 @@ class ExpandEngineContractTest : EngineContractTest({ ExpandEngineModel() }) {
     /** Group summary opens, children stay one-line. */
     @Test
     fun `CT-D4 group summary opens with one-line children`() {
-        assertD4ShadeSummaryChildrenOneLine()
+        assertGroupOpenChildrenOneLine()
     }
 
     /** Children ON reconcile each child. */
@@ -78,7 +78,57 @@ class ExpandEngineContractTest : EngineContractTest({ ExpandEngineModel() }) {
     /** D10 — an Android 16 auto-bundle behaves like any group summary. */
     @Test
     fun `D10 bundle summary opens with one-line children`() {
-        assertD4ShadeSummaryChildrenOneLine(aggregate = true)
+        assertGroupOpenChildrenOneLine(aggregate = true)
+    }
+
+    /**
+     * D4 / D10 with the group-open layout contract: children stay collapsed, and the open-group
+     * state change also reselects each child's layout once even with the children toggle OFF.
+     * The reselect is not an expansion, so the "children not expanded" assertion counts only
+     * non-reselect child writes.
+     */
+    private fun assertGroupOpenChildrenOneLine(aggregate: Boolean = false) {
+        val e = engine()
+        e.prefs(prefs(parents = true, children = false))
+        val group = summary(aggregate = aggregate, key = "0|com.app|g:topic")
+        val first = child(group, "one")
+        val second = child(group, "two")
+        e.post(group)
+        e.post(first)
+        e.post(second)
+
+        val open = e.attach(group)
+        assertEquals("D4: the summary opens its group", SpecDecision.EXPAND_GROUP, open.decision)
+        assertTrue("D4: the group is open", rowOf(e, group.key).isGroupExpanded())
+        assertFalse("D4: child one stays one-line", isExpanded(e, first.key))
+        assertFalse("D4: child two stays one-line", isExpanded(e, second.key))
+        assertEquals(
+            "D4: children are not expanded with the children toggle off",
+            0,
+            e.writes.count {
+                (it.key == first.key || it.key == second.key) && it.property != "reselectLayout"
+            },
+        )
+        assertEquals(
+            "D4: each child is reselected exactly once",
+            setOf(first.key, second.key),
+            e.writes.filter { it.property == "reselectLayout" }.map { it.key }.toSet(),
+        )
+        assertEquals(
+            "D4: one reselect per child",
+            2, e.writes.count { it.property == "reselectLayout" },
+        )
+
+        // Every summary render reaches the after-hook reconcile; it must not toggle the group shut,
+        // and an already-open render is not a group state change, so it never reselects.
+        val render = e.shadeSystemExpanded(group, false)
+        assertEquals("D4: an open group stays open on render", SpecDecision.ALREADY_EXPANDED, render.decision)
+        assertTrue("D4: still open", rowOf(e, group.key).isGroupExpanded())
+        assertFalse("D4: children still one-line", isExpanded(e, first.key))
+        assertTrue(
+            "D4: a plain render does not reselect",
+            e.writes.none { it.property == "reselectLayout" },
+        )
     }
 
     /** D5 — parents toggle off. */

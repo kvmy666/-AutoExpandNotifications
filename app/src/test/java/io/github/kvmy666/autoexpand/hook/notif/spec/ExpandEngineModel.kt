@@ -41,6 +41,9 @@ class ExpandEngineModel(
     private val out = ArrayList<Write>()
     override val writes: List<Write> get() = out.toList()
 
+    /** Child keys that received `reselectLayout` in the last [handle] call. */
+    val reselects = mutableListOf<String>()
+
     /** One adaptive engine; the same writer owns every surface. */
     override val installPlan: InstallPlan = InstallPlan(
         installed = listOf(
@@ -51,6 +54,7 @@ class ExpandEngineModel(
 
     override fun handle(event: EngineEvent): Outcome {
         out.clear()
+        reselects.clear()
         return when (event) {
             is EngineEvent.Post -> handleCore(event.entry, CoreEvent.Post(event.entry.key))
             is EngineEvent.Update -> handleCore(event.entry, CoreEvent.Update(event.entry.key))
@@ -208,6 +212,7 @@ class ExpandEngineModel(
                 "userExpansion" -> if (write.value == false) {
                     world.row(write.key)?.setUserExpanded(false, false)
                 }
+                "reselectLayout" -> reselects += write.key
             }
             CoreSurface.GROUP -> if (write.property == "groupExpanded") {
                 val entry = world.entry(write.key) ?: return

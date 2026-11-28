@@ -403,6 +403,11 @@ class SystemUiAdapter(
                     "userExpansion" -> if (write.value == false) {
                         setUserExpanded(row, false, false, write.key)
                     }
+                    "reselectLayout" -> if (row != null) {
+                        reselectChildLayout(row, write.key)
+                    } else {
+                        NotifLog.d { "group child layout skipped key=${write.key} reason=no-row" }
+                    }
                     else -> NotifLog.d { "shade write ignored key=${write.key} property=${write.property}" }
                 }
                 CoreSurface.GROUP -> if (write.property == "groupExpanded") {
@@ -560,23 +565,43 @@ class SystemUiAdapter(
         try {
             method.invoke(row, value)
             NotifLog.d { "shade isSystemExpanded=$value key=$key" }
-            if (value) reselectGroupChildLayout(row, key)
         } catch (t: Throwable) {
             NotifLog.e("shade setSystemExpanded failed key=$key: $t")
         }
     }
 
     /**
-     * PL-09: a group child can paint the stale single-line card on the frame its group opens.
-     * Re-running the content view's own `selectLayout(false, true)` once, after the child's
-     * `isSystemExpanded=true` write, lets SystemUI recompute the layout from the new state. Only
-     * the children-ON expansion write reaches here; the children-OFF path returns a collapse.
+     * A group state change invalidates a child's single-line layout. The core emits one
+     * `reselectLayout` per attached child; running the content view's own
+     * `selectLayout(false, true)` once lets SystemUI recompute the card from the new state.
+     * The native setter already re-selects internally, so this is not repeated for a
+     * `setSystemExpanded` write.
      */
-    private fun reselectGroupChildLayout(row: Any, key: String) {
-        val select = caps.selectLayout ?: return
-        val field = caps.fPrivateLayout ?: return
-        if (!callBool(caps.isChildInGroup, row)) return
-        val content = fieldValue(field, row, "mPrivateLayout") ?: return
+    private fun reselectChildLayout(row: Any, key: String) {
+        val select = caps.selectLayout ?: run {
+            logOnce("group.childLayout.select") {
+                "group child layout skipped key=$key reason=selectLayout missing"
+            }
+            return
+        }
+        val field = caps.fPrivateLayout ?: run {
+            logOnce("group.childLayout.field") {
+                "group child layout skipped key=$key reason=mPrivateLayout missing"
+            }
+            return
+        }
+        if (!callBool(caps.isChildInGroup, row)) {
+            logOnce("group.childLayout.notChild") {
+                "group child layout skipped key=$key reason=isChildInGroup=false"
+            }
+            return
+        }
+        val content = fieldValue(field, row, "mPrivateLayout") ?: run {
+            logOnce("group.childLayout.content:$key") {
+                "group child layout skipped key=$key reason=no-content"
+            }
+            return
+        }
         try {
             select.invoke(content, false, true)
             NotifLog.d { "group child layout key=$key selectLayout" }
@@ -623,12 +648,37 @@ class SystemUiAdapter(
             setUserExpanded(row, expanded, true, key)
             return
         }
+        val wasExpanded = callBool(caps.isGroupExpanded, row)
         try {
             method.invoke(manager, entry, expanded)
             NotifLog.d { "group setter key=$key expanded=$expanded" }
         } catch (t: Throwable) {
             NotifLog.e("group setter failed key=$key: $t")
             setUserExpanded(row, expanded, true, key)
+            return
+        }
+        // The manager can refuse a collapse (its live one-child guard) without throwing, so the
+        // requested value is not proof the group moved. Read the actual state back.
+        val nowExpanded = callBool(caps.isGroupExpanded, row)
+        if (nowExpanded == wasExpanded) {
+            NotifLog.d { "group setter no-state-change key=$key requested=$expanded" }
+            return
+        }
+        // Mirrors the native user-open path: the summary setter calls
+        // onExpansionChanged(true, wasGroupExpanded) after the manager write. The fallback
+        // setUserExpanded path above already runs that native call itself, so it is skipped there.
+        val native = caps.onExpansionChanged
+        if (native == null) {
+            logOnce("group.onExpansionChanged.missing") {
+                "group onExpansionChanged missing key=$key was=$wasExpanded now=$nowExpanded"
+            }
+            return
+        }
+        try {
+            native.invoke(row, true, wasExpanded)
+            NotifLog.d { "group onExpansionChanged key=$key was=$wasExpanded now=$nowExpanded" }
+        } catch (t: Throwable) {
+            NotifLog.e("group onExpansionChanged failed key=$key: $t")
         }
     }
 

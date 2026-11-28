@@ -56,6 +56,7 @@ class Capabilities private constructor(
     val getIntrinsicHeight: Method?,
     val getPinnedHeadsUpHeight: Method?,
     val resetUserExpansion: Method?,
+    val onExpansionChanged: Method?,
     val entryGet: Method?,
 
     val fIsHeadsUp: Field?,
@@ -214,6 +215,12 @@ class Capabilities private constructor(
                 java.lang.Integer.TYPE, listOf("getpinnedheadsupheight"),
             ) ?: anyMethod(row, "getPinnedHeadsUpHeight", 1)
             val resetUserExpansion = anyMethod(row, "resetUserExpansion", 0)
+            // Native user-open notification: `onExpansionChanged(true, wasGroupExpanded)`.
+            val onExpansionChanged = method(
+                row, listOf("onExpansionChanged"),
+                listOf(java.lang.Boolean.TYPE, java.lang.Boolean.TYPE),
+                java.lang.Void.TYPE, listOf("onexpansionchanged"),
+            )
             val pinnedStatusIsPinned = load(
                 cl, "com.android.systemui.statusbar.notification.headsup.PinnedStatus"
             )?.let { anyMethod(it, "isPinned", 0) }
@@ -309,6 +316,8 @@ class Capabilities private constructor(
                 Piece("isSummaryWithChildren", false, isSummaryWithChildren != null, listOf("isSummaryWithChildren()")),
                 Piece("isGroupExpanded", false, isGroupExpanded != null,
                     listOf("isGroupExpanded()", "isGroupExpanded\$1()")),
+                Piece("onExpansionChanged", false, onExpansionChanged != null,
+                    listOf("onExpansionChanged(boolean,boolean)")),
                 Piece("groupExpansionManager", false,
                     groupManager != null && fGroupExpansionManager != null, listOf("GroupExpansionManagerImpl", "mGroupExpansionManager")),
                 Piece("setGroupExpanded", false, setGroupExpanded != null,
@@ -386,6 +395,7 @@ class Capabilities private constructor(
                 isGroupExpanded = isGroupExpanded, pinnedStatusIsPinned = pinnedStatusIsPinned,
                 getIntrinsicHeight = getIntrinsicHeight,
                 getPinnedHeadsUpHeight = getPinnedHeadsUpHeight, resetUserExpansion = resetUserExpansion,
+                onExpansionChanged = onExpansionChanged,
                 entryGet = entryGet, fIsHeadsUp = field(row, listOf("mIsHeadsUp")),
                 fOnKeyguard = field(row, listOf("mOnKeyguard")),
                 fUserExpanded = field(row, listOf("mUserExpanded")),

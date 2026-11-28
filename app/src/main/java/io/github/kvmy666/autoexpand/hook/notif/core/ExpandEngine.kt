@@ -285,7 +285,10 @@ class ExpandEngine(
         if (!pending) return skip("no-new-content", source, s.key)
         if (huds.anyActive()) return defer("expand-group-hud", source, s.key)
 
-        val writes = ArrayList<CoreWrite>(1)
+        val childWrites =
+            if (prefs.groupChildrenEnabled) expandEligibleChildren(s.key) else emptyList()
+        val reselects = reselectChildren(s.key)
+        val writes = ArrayList<CoreWrite>(1 + childWrites.size + reselects.size)
         writes += CoreWrite(
             surface = CoreSurface.GROUP,
             key = s.key,
@@ -293,13 +296,14 @@ class ExpandEngine(
             value = true,
             source = "core.group",
         )
-        if (prefs.groupChildrenEnabled) writes += expandEligibleChildren(s.key)
+        writes += childWrites
+        writes += reselects
         state.clearPendingNewContent(s.key)
         return result(
             CoreDecision.EXPAND_GROUP,
             "group-open",
             source,
-            "open group key=${s.key} children=${writes.size - 1}",
+            "open group key=${s.key} children=${childWrites.size} reselect=${reselects.size}",
             writes,
         )
     }
@@ -321,6 +325,28 @@ class ExpandEngine(
                 property = "isSystemExpanded",
                 value = true,
                 source = "core.group-child",
+            )
+        }
+        return writes
+    }
+
+    /**
+     * A group state change invalidates the children's single-line layout: an open group card
+     * must never keep a child on SINGLELINE. This is independent of the children toggle (the
+     * owner's phone runs with it OFF) and writes no expansion state.
+     */
+    private fun reselectChildren(summaryKey: String): List<CoreWrite> {
+        val writes = ArrayList<CoreWrite>()
+        val seen = HashSet<String>()
+        for (child in world.childrenOf(summaryKey)) {
+            if (child.key == summaryKey || !seen.add(child.key)) continue
+            if (internalKey(child.key) || child.isSummaryRow()) continue
+            writes += CoreWrite(
+                surface = CoreSurface.SHADE,
+                key = child.key,
+                property = "reselectLayout",
+                value = true,
+                source = "core.group.childLayout",
             )
         }
         return writes
@@ -721,19 +747,31 @@ class ExpandEngine(
         if (internalKey(key)) return internal(key, "core.Swipe")
         val s = world.snapshot(key) ?: return noop("swipe-no-snapshot", "core.Swipe", key)
         if (s.isSummaryRow()) {
-            val write = CoreWrite(
+            val expanded = !s.groupExpanded
+            val childWrites =
+                if (expanded && prefs.groupChildrenEnabled) {
+                    expandEligibleChildren(s.key)
+                } else {
+                    emptyList()
+                }
+            val reselects = reselectChildren(s.key)
+            val writes = ArrayList<CoreWrite>(1 + childWrites.size + reselects.size)
+            writes += CoreWrite(
                 surface = CoreSurface.GROUP,
                 key = s.key,
                 property = "groupExpanded",
-                value = !s.groupExpanded,
+                value = expanded,
                 source = "core.swipe.group",
             )
+            writes += childWrites
+            writes += reselects
             return result(
                 CoreDecision.SWIPED,
                 "swipe-group",
                 "core.Swipe",
-                "swipe group key=${s.key} expanded=${!s.groupExpanded}",
-                listOf(write),
+                "swipe group key=${s.key} expanded=$expanded " +
+                    "children=${childWrites.size} reselect=${reselects.size}",
+                writes,
             )
         }
 
