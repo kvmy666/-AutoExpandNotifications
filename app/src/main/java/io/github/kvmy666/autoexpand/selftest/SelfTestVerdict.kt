@@ -158,6 +158,9 @@ object SelfTestVerdict {
                         (it.reason == "hud-pinned-0ms" || it.reason == "already-pinned")
                 } ||
                 logHasHudExpand(logs, posted.keys)
+            // The applied counter survives the 60-row decision ring: a collapse of our pinned
+            // expansion writes HUD.expandedWhenPinned=false even when the UNPINNED row is gone.
+            val collapseWrites = d.applied["HUD.expandedWhenPinned"] ?: 0
             val collapseAfter = decisions.any {
                 it.seq > updateSkip.seq &&
                     it.decision in setOf("COLLAPSE", "UNPINNED", "CANCELLED")
@@ -165,6 +168,13 @@ object SelfTestVerdict {
             if (!pinnedEvidence) {
                 return failed(id,
                     "update skipped reason=headsup but no pinned-expand evidence; " +
+                        arrowCapability(after),
+                    evidence(decisions, logs))
+            }
+            if (collapseWrites > 0) {
+                return failed(id,
+                    "collapse write after the same-key update " +
+                        "(HUD.expandedWhenPinned applied=$collapseWrites); " +
                         arrowCapability(after),
                     evidence(decisions, logs))
             }

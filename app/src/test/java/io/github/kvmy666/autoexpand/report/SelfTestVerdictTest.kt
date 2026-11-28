@@ -120,6 +120,34 @@ class SelfTestVerdictTest {
     }
 
     @Test
+    fun hudUpdateHeadSupSkipAfterCollapseWriteFails() {
+        val before = TestFixtures.snapshot(
+            counters = listOf(
+                TestFixtures.counter("HUD", "arrowExpand", applied = 1),
+                TestFixtures.counter("HUD", "expandedWhenPinned", applied = 0),
+            ),
+        )
+        val after = TestFixtures.snapshot(
+            counters = listOf(
+                TestFixtures.counter("HUD", "arrowExpand", applied = 1),
+                TestFixtures.counter("HUD", "expandedWhenPinned", applied = 1),
+            ),
+            decisions = listOf(
+                TestFixtures.decision(100, "SKIP", "headsup", TestFixtures.HUD_KEY,
+                    "onNotificationUpdated"),
+            ),
+        )
+        val logs = LogSlice(available = true, lines = listOf(
+            LogLine(1L, "AENotif",
+                "hud expand pinned key=${TestFixtures.HUD_KEY} age=0 primitive=arrow"),
+        ))
+        val result = SelfTestVerdict.judge(SelfTestId.HUD_UPDATE,
+            TestFixtures.posted(TestFixtures.HUD_KEY), before, after, logs)
+        assertEquals(SelfTestStatus.FAIL, result.status)
+        assertTrue(result.reason.contains("collapse"))
+    }
+
+    @Test
     fun cancelPassesOnlyWhenTheEngineSawIt() {
         val before = TestFixtures.snapshot()
         val after = TestFixtures.snapshot(

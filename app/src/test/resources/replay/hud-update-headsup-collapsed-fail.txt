@@ -56,7 +56,7 @@ counter surface=HUD property=arrowExpand applied=1 skipped=0 failed=0 reasons=
 section decisions
 decision seq=1 at=100 label=pinned(true) decision=EXPAND reason=hud-pinned-0ms pkg=io.github.kvmy666.autoexpand hash=@hash@
 decision seq=100 at=1500 label=onNotificationUpdated decision=SKIP reason=headsup pkg=io.github.kvmy666.autoexpand hash=@hash@
-decision seq=110 at=1600 label=setHeadsUp decision=UNPINNED reason=hud-end pkg=io.github.kvmy666.autoexpand hash=@hash@
+decision seq=110 at=1600 label=setHeadsUp decision=UNPINNED reason=hud-end-clear pkg=io.github.kvmy666.autoexpand hash=@hash@
 end
 [log]
 1795844379.830  4133 4133 D AENotif : hud expand pinned key=0|io.github.kvmy666.autoexpand|4000|ae_update_hud|10000 age=0 primitive=arrow
