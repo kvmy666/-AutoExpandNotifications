@@ -1,16 +1,58 @@
 # AutoExpand — Agent Notes
 
 Last updated: 2026-11-28 (device local time)
-Branch: `feat/oem-hook-resolver` · base: `f94ed22` (v4.0.0, versionCode 40000)
+Branch: `merge/rc1` · base: `f94ed22` · HEAD `c223aab` + this R7 docs commit (v4.0.0, versionCode 40000)
 Device: `192.168.100.245:6666` · CPH2747 · Android 16 / SDK 36
 Build: `CPH2747_16.0.9.400(EX01)` · SystemUI `16.99.12`
 
-Read `docs/archive/CHECKPOINT-notif-v4.md` for the long-form resume state. This file records
-the confirmed Engine 2 HUD causes and the paths that failed, so they are not retried.
+Engine: **single** — `NotifHooks` observers → pure `ExpandEngine` (`CoreEvent` → `CoreResult`) →
+`SystemUiAdapter` writes. No runtime engine selector, no second writer, no timer.
+
+Reference docs: [ARCHITECTURE](docs/notifications/ARCHITECTURE.md) ·
+[FUNCTION-MAP](docs/notifications/FUNCTION-MAP.md) ·
+[PATCH-LEDGER](docs/notifications/PATCH-LEDGER.md) ·
+[UI-MATRIX](docs/notifications/UI-MATRIX.md) ·
+[TESTING](docs/notifications/TESTING.md) ·
+[DIAG-SCHEMA](docs/notifications/DIAG-SCHEMA.md) ·
+[notifications-ar](docs/notifications/notifications-ar.md) ·
+[notif-engine-v2-findings](docs/notifications/notif-engine-v2-findings.md).
+
+Read `docs/archive/CHECKPOINT-notif-v4.md` for the long-form resume state. Everything below
+`## Current state — RC1 (single engine)` that talks about "Engine 2" is historical: it records the
+failure paths that led to the single engine, so they are not retried.
 
 ---
 
-## Engine 2 HUD — confirmed root causes
+## Current state — RC1 (single engine)
+
+- **Sticky HUD.** `StatusBarNotificationPresenter.onExpandClicked` → `HeadsUpManager.setExpanded`
+  cancels auto-removal. Owner bug 3 was "the banner **shrinks**", not "disappears". Final fix:
+  `SystemUiAdapter.installPresenterSuppression` drops `onExpandClicked` only inside `HudWriteScope`;
+  the arrow click still toggles `mExpandedWhenPinned`, and the HUD auto-removes normally.
+  `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/systemui/SystemUiAdapter.kt:934` —
+  `private fun installPresenterSuppression() {`; `:945` — `if (!HudWriteScope.isSuppressed()) return@run`;
+  `:80` — `object HudWriteScope {`; `:604-620` — the auto arrow runs only under the scope.
+- **Group session start needs `setIsExpanded`.** A plain shade re-open fires no row callback;
+  `NotificationStackScrollLayout.setIsExpanded(true)` → `CoreEvent.SessionStart` opens every
+  eligible summary. `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/systemui/SystemUiAdapter.kt:1141`
+  — `private fun installShadeOpenSession(engine: ExpandEngine) {`; `:1152-1155` — `SessionStart("shade-open")`
+  then `execute(r.writes)`.
+- **PM brief error — "open only on new content".** `GroupExpansionManagerImpl.collapseGroups()` runs
+  on every shade close → `SessionEnd`; the next session may reopen once. New content only controls
+  an **already-open** group (`already-expanded-new`), not whether a closed group opens.
+  `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/systemui/SystemUiAdapter.kt:1113` —
+  `private fun installGroupSessionReset(engine: ExpandEngine) {`; `:1123-1125` —
+  `CoreEvent.SessionEnd("collapseGroups")`; `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/core/ExpandEngine.kt:273`
+  — `private fun summaryFlow(s: RowSnapshot, source: String): CoreResult {`; `:305-311` —
+  `"already-expanded-new"`.
+
+---
+
+## Historical — Engine 2 HUD (superseded by the single engine)
+
+Kept for the failure paths; current behaviour is in docs/notifications/ARCHITECTURE.md.
+
+### 1. The stale sibling is the only entry offered to the HUD manager
 
 ### 1. The stale sibling is the only entry offered to the HUD manager
 
