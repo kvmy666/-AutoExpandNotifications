@@ -441,7 +441,7 @@ class SystemUiAdapter(
                     }
                     "expandedWhenPinned" ->
                         if (write.value == false) clearExpandedWhenPinned(row, write.key)
-                        else WriteOutcome.applied()
+                        else WriteOutcome.skipped("value-true")
                     "replaceEntry" -> {
                         NotifLog.d {
                             "hud replace delegated to entry hook key=${write.key} fresh=${write.value}"
@@ -542,7 +542,11 @@ class SystemUiAdapter(
 
         val listener = caps.fExpandClickListener?.let { fieldValue(it, row, "mExpandClickListener") }
         val view = row as? View
-        val heightFallback = caps.getIntrinsicHeight != null || caps.getPinnedHeadsUpHeight != null
+        // The height/visible-type hooks are installed only when the arrow is not usable
+        // (`installAuxHooks`). Counting a fallback on an arrow-capable build would report an
+        // applied write that never ran.
+        val heightFallback = !caps.arrowCapable &&
+            (caps.getIntrinsicHeight != null || caps.getPinnedHeadsUpHeight != null)
 
         if (toggle) {
             // The user gesture may pin the banner open, so it must reach the presenter untouched.
