@@ -330,7 +330,7 @@ class SystemUiAdapter(
         // marker. The pipeline (or a live summary) still proves it is a group child. Mark it in
         // the fact, never in the key: a standalone's group key equals its own SBN key and is
         // left untouched.
-        val groupKey = if (rawGroupKey != null && rawGroupKey != key &&
+        val groupKey = if (caps.identityV2 && rawGroupKey != null && rawGroupKey != key &&
             (pipelineGrouped == true || basePkgSummary) &&
             !rawGroupKey.contains("g:") && !rawGroupKey.contains("c:")
         ) "$rawGroupKey|g:" else rawGroupKey
@@ -527,7 +527,9 @@ class SystemUiAdapter(
     private fun rememberGroupPeer(pkg: String?, groupKey: String?, key: String): Boolean {
         if (!caps.identityV2 || pkg == null || groupKey == null || groupKey == key) return false
         if (!groupKey.contains("g:") && !groupKey.contains("c:")) return false
+        if (groupMembers.size > 64) groupMembers.clear()
         val set = groupMembers.computeIfAbsent("$pkg|$groupKey") { ConcurrentHashMap.newKeySet() }
+        if (set.size >= 16) set.clear()
         set.add(key)
         return set.size > 1
     }
@@ -794,6 +796,11 @@ class SystemUiAdapter(
                     NotifLog.e("hud arrow ${verb(toggle)} failed key=$key: $t")
                     false
                 }
+                if (clicked && !caps.identityV2) {
+                    // Owner build: unchanged pre-ENG1 return; no extra field probes.
+                    logHudPrimitive(key, toggle, before, "arrow")
+                    return WriteOutcome.applied("arrow")
+                }
                 if (clicked) {
                     // AOSP 16/17 may resolve the arrow listener but keep
                     // `mEnableNonGroupedNotificationExpand` off; the click is then a no-op and
@@ -834,6 +841,10 @@ class SystemUiAdapter(
             if (button != null) {
                 try {
                     HudWriteScope.suppressPresenter { button.performClick() }
+                    if (!caps.identityV2) {
+                        logHudPrimitive(key, toggle, before, "viewid")
+                        return WriteOutcome.applied("viewid")
+                    }
                     if (snapshot(row)?.expandedWhenPinned == true) {
                         logHudPrimitive(key, toggle, before, "viewid")
                         return WriteOutcome.applied("viewid")
@@ -1169,10 +1180,9 @@ class SystemUiAdapter(
         installShadeOpenSession(engine)
         installCancel(engine)
         installChildAdd(engine)
-        // Always install: the hooks only act while `fallbackKey` names the forced row. On A17
-        // the arrow listener resolves but the row's config can make the click a no-op, so the
-        // "arrowCapable" presence test is not enough.
-        installHudLayoutFallback(engine)
+        // A17 can resolve the arrow listener yet make the click a no-op; the height hooks are
+        // the fallback. Legacy builds keep the old `!arrowCapable` gate.
+        if (!caps.arrowCapable || caps.identityV2) installHudLayoutFallback(engine)
     }
 
     /**
@@ -1182,6 +1192,9 @@ class SystemUiAdapter(
      * stale group child is not misread as a standalone HUD.
      */
     private fun installChildAdd(engine: ExpandEngine) {
+        // A16/17 only: on the legacy builds the summary is already registered by the row
+        // triggers and this extra Attach would be a new synchronous path on the owner build.
+        if (!caps.identityV2) return
         val method = caps.addChildNotification ?: return
         val hook = object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
@@ -1361,7 +1374,10 @@ class SystemUiAdapter(
         entry: Any,
         create: Boolean,
     ) {
-        val key = registerEntry(entry) ?: keyOfAny(entry) ?: return
+        val key = registerEntry(entry) ?: keyOfAny(entry) ?: run {
+            NotifLog.d { "hud entry skipped reason=no-identity object=${entry.javaClass.simpleName}" }
+            return
+        }
         val facts = rowFor(key)?.let { snapshot(it) }
         NotifLog.d {
             "hud entry facts key=$key grp=${facts?.groupKey} child=${facts?.isChildInGroup} " +

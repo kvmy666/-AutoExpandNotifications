@@ -566,9 +566,13 @@ class Capabilities private constructor(
                 method(host, listOf("showNotification"), listOf(entry, java.lang.Boolean.TYPE),
                     java.lang.Void.TYPE, emptyList())
             } else null
-            val showNotification1 = if (entry != null) hudHosts.firstNotNullOfOrNull { host ->
-                method(host, listOf("showNotification"), listOf(entry),
-                    java.lang.Void.TYPE, emptyList())
+            // At most one HUD entry signature is bound: the 2-arg form wins when both exist, so a
+            // 2-arg method that delegates to the 1-arg form cannot deliver every offer twice.
+            val showNotification1 = if (showNotification == null && entry != null) {
+                hudHosts.firstNotNullOfOrNull { host ->
+                    method(host, listOf("showNotification"), listOf(entry),
+                        java.lang.Void.TYPE, emptyList())
+                }
             } else null
             val onEntryAdded = hudHosts.firstNotNullOfOrNull { host ->
                 HookTargetResolver.findByNameHint(host, "onEntryAdded", 2)

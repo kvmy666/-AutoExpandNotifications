@@ -107,12 +107,8 @@ object SelfTestVerdict {
             return failed(id, "arrow write failed=${failed}; ${arrowCapability(after)}",
                 evidence(decisions, logs))
         }
-        if (expand != null || ((arrow > 0 || fallback > 0) && logHit)) {
-            val primitive = when {
-                arrow > 0 -> "arrow"
-                fallback > 0 -> "height-fallback"
-                else -> "recorded-decision"
-            }
+        if ((arrow > 0 || fallback > 0) && (expand != null || logHit)) {
+            val primitive = if (arrow > 0) "arrow" else "height-fallback"
             return passed(id, "arrow applied=$primitive decision=${expand?.reason ?: "log"}",
                 evidence(decisions, logs))
         }

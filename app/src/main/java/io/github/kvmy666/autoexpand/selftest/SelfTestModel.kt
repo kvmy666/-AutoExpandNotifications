@@ -48,10 +48,7 @@ enum class SelfTestId(
     HUD_CUSTOM_VIEW("hud-custom-view", "Custom RemoteViews without an arrow",
         NotifyKind.CUSTOM_REMOTE_VIEWS, 1_300),
     SHADE_SINGLE("shade-single", "Shade single", NotifyKind.SILENT, 1_400),
-    // 4.5 s: the A16/17 group summary is attached after its children and the first shade frame;
-    // shorter waits sampled the row before the adapter could write the group expansion
-    // (`groupnotready`), even though the next session was open.
-    SHADE_GROUP("shade-group", "Shade group summary", NotifyKind.GROUP, 4_500),
+    SHADE_GROUP("shade-group", "Shade group summary", NotifyKind.GROUP, 1_800),
     LOCKSCREEN_ROW("lockscreen-row", "Lock-screen row", NotifyKind.LOCKED_SINGLE, 1_300,
         requiresLocked = true, requiresUnlocked = false),
 }
