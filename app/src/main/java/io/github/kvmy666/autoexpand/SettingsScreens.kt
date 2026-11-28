@@ -1,5 +1,7 @@
 package io.github.kvmy666.autoexpand
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -27,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,8 +63,17 @@ import io.github.kvmy666.autoexpand.ui.components.AppText
 import io.github.kvmy666.autoexpand.ui.components.AppTextField
 import io.github.kvmy666.autoexpand.ui.components.AppTopBar
 import io.github.kvmy666.autoexpand.ui.components.Chevron
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagSnapshot
+import io.github.kvmy666.autoexpand.report.ConsentGate
+import io.github.kvmy666.autoexpand.report.ConsentState
+import io.github.kvmy666.autoexpand.report.DiagClient
+import io.github.kvmy666.autoexpand.report.DiagParser
+import io.github.kvmy666.autoexpand.report.PrefsReportStore
+import io.github.kvmy666.autoexpand.report.ReportController
+import io.github.kvmy666.autoexpand.ui.report.ConsentDialog
 import io.github.kvmy666.autoexpand.ui.report.ReportScreen
-import io.github.kvmy666.autoexpand.ui.report.previewReportUiState
+import io.github.kvmy666.autoexpand.ui.report.systemBehaviourUi
+import io.github.kvmy666.autoexpand.ui.report.toScreenState
 import io.github.kvmy666.autoexpand.ui.theme.AppTheme
 
 @Composable
@@ -74,8 +86,41 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
     // ── Navigation state ──────────────────────────────────────────────────────
     var selectedFeature by remember { mutableStateOf<String?>(null) }
 
-    // ── Report shell state (visual only — no prefs, no network) ───────────────
-    var reportState by remember { mutableStateOf(previewReportUiState()) }
+    // ── Report backend (R5 ReportController; R6 screen consumes its state) ────
+    val reportController = remember(context) { ReportController(context) }
+    val reportBackend by reportController.state.collectAsState()
+    var reportConsent by remember { mutableStateOf(PrefsReportStore(context).load().consent) }
+    var showConsentDialog by remember {
+        mutableStateOf(ConsentGate.shouldShow(reportConsent))
+    }
+
+    // ── System behaviour (live DiagDump when SystemUI answers) ───────────────
+    var diagSnapshot by remember { mutableStateOf<DiagSnapshot?>(null) }
+    var diagUnavailable by remember { mutableStateOf<String?>(null) }
+    var diagStale by remember { mutableStateOf<String?>(null) }
+    var diagLoaded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedFeature) {
+        if (selectedFeature != "notifications" || diagLoaded) return@LaunchedEffect
+        diagLoaded = true
+        val cached = withContext(Dispatchers.IO) {
+            DiagClient.lastDump(context)?.let { DiagParser.parse(it) }
+        }
+        if (cached?.snapshot != null) diagSnapshot = cached.snapshot
+        val live = withContext(Dispatchers.IO) {
+            DiagClient.request(context, timeoutMs = 2_000L)
+        }
+        val parsed = live.text?.let { DiagParser.parse(it) }
+        if (parsed?.snapshot != null) {
+            diagSnapshot = parsed.snapshot
+            diagUnavailable = null
+            diagStale = null
+        } else if (diagSnapshot != null) {
+            diagStale = live.error ?: parsed?.error ?: "unavailable"
+        } else {
+            diagUnavailable = live.error ?: parsed?.error ?: "unavailable"
+        }
+    }
 
     // ── What's New dialog ─────────────────────────────────────────────────────
     var showWhatsNew by remember { mutableStateOf(!prefs.getBoolean("whats_new_seen_3_3_5", false)) }
@@ -248,13 +293,33 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
         }
     }
 
+    if (showConsentDialog) {
+        ConsentDialog(onAnswer = { allow ->
+            reportController.setConsent(allow)
+            reportConsent = if (allow) ConsentState.YES else ConsentState.NO
+            showConsentDialog = false
+        })
+    }
+
     if (selectedFeature == "report") {
         // Report has its own AppScreen bar, so it takes the whole window.
+        val screenState = reportBackend.toScreenState()
         ReportScreen(
-            state = reportState,
-            onConsentChange = { reportState = reportState.copy(consent = it) },
-            onSend = {},
-            onCopyTicket = {},
+            state = screenState,
+            onConsentChange = {
+                reportController.setConsent(it)
+                reportConsent = if (it) ConsentState.YES else ConsentState.NO
+            },
+            onRunSelfTest = { reportController.runSelfTest() },
+            onSend = { reportController.sendReport() },
+            onCopyTicket = {
+                val ticket = screenState.ticketId
+                if (ticket != null) {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("AutoExpand ticket", ticket))
+                    snackbar.show("Ticket copied")
+                }
+            },
             onBack = { selectedFeature = null }
         )
     } else {
@@ -391,31 +456,38 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                             )
                         }
 
-                        // ── System behaviour (read-only summary of each surface) ──
+                        // ── System behaviour (live DiagDump, static fallback) ──
+                        val behaviour = systemBehaviourUi(diagSnapshot, diagUnavailable, diagStale)
                         AppPanel {
                             SectionLabel("System behaviour")
                             AppText(
-                                "What the engine does on each surface. Read-only for now.",
+                                behaviour.headline,
                                 style = AppTheme.type.bodySmall,
                                 color = AppTheme.colors.muted,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                             )
-                            AppRow(
-                                title = "Heads-up",
-                                description = "Expands the banner to the full body. Group children wait for the banner to end before collapsing."
-                            )
-                            AppRow(
-                                title = "Shade",
-                                description = "Expands notifications on arrival. Group summaries open in place."
-                            )
-                            AppRow(
-                                title = "Lock screen",
-                                description = "Expands in place. Group expansion is skipped so neighbouring rows keep their space."
-                            )
-                            AppRow(
-                                title = "Groups",
-                                description = "The summary shows the newest message; children stay one line unless enabled above."
-                            )
+                            behaviour.note?.let { note ->
+                                AppText(
+                                    note,
+                                    style = AppTheme.type.bodySmall,
+                                    color = AppTheme.colors.muted,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                                )
+                            }
+                            behaviour.rows.forEach { row ->
+                                AppRow(
+                                    title = row.title,
+                                    description = row.description,
+                                    trailing = {
+                                        AppText(
+                                            row.status,
+                                            style = AppTheme.type.label,
+                                            color = if (row.status == "OK") AppTheme.colors.ink
+                                                else AppTheme.colors.muted
+                                        )
+                                    }
+                                )
+                            }
                         }
 
                         AppPanel {
@@ -481,6 +553,22 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                                 description = stringResource(R.string.global_search_enter_desc),
                                 checked = globalSearchEnterEnabled,
                                 onCheckedChange = { globalSearchEnterEnabled = it; onToggle("global_search_enter_launch_enabled", it) }
+                            )
+                        }
+
+                        // ── Privacy ──
+                        SettingsCard {
+                            SectionLabel("Privacy")
+                            ToggleRow(
+                                title = "Share diagnostic reports",
+                                description = "Opt in to automatic diagnostic reports when something fails. " +
+                                    "Manual reports always work, and this choice can be changed here or " +
+                                    "on the Report screen.",
+                                checked = reportBackend.consent,
+                                onCheckedChange = { allow ->
+                                    reportController.setConsent(allow)
+                                    reportConsent = if (allow) ConsentState.YES else ConsentState.NO
+                                }
                             )
                         }
                     }

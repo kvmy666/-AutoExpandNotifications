@@ -27,12 +27,15 @@ import kotlin.math.roundToInt
 
 /**
  * Report shell: mirrors the Duo layout (title, intro, consent, last report, test list,
- * progress, summary, send, ticket) in the monochrome visual language. No backend.
+ * progress, summary, send, ticket) in the monochrome visual language.
+ *
+ * All state and actions come from the R5 `ReportController` through [toScreenState].
  */
 @Composable
 fun ReportScreen(
     state: ReportUiState,
     onConsentChange: (Boolean) -> Unit,
+    onRunSelfTest: () -> Unit,
     onSend: () -> Unit,
     onCopyTicket: () -> Unit,
     onBack: () -> Unit,
@@ -108,13 +111,33 @@ fun ReportScreen(
 
             Spacer(Modifier.height(26.dp))
             AppButton(
+                label = if (state.selfTestRunning) "Running checks…" else "Run self-test",
+                onClick = onRunSelfTest,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("report_run"),
+                enabled = !state.selfTestRunning && !state.sending,
+                variant = AppButtonVariant.Outline,
+            )
+            Spacer(Modifier.height(10.dp))
+            AppButton(
                 label = if (state.sending) "Sending…" else "Send report",
                 onClick = onSend,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("report_send"),
-                enabled = state.sendEnabled && !state.sending,
+                enabled = state.sendEnabled && !state.sending && !state.selfTestRunning,
             )
+
+            state.sendError?.let { reason ->
+                Spacer(Modifier.height(14.dp))
+                AppText(
+                    "FAILED — $reason",
+                    style = AppTheme.type.label,
+                    color = colors.ink,
+                    modifier = Modifier.testTag("report_send_error"),
+                )
+            }
 
             val ticket = state.ticketId
             if (ticket != null) {
@@ -144,8 +167,8 @@ fun ReportScreen(
 private fun CheckRow(test: ReportTest) {
     val colors = AppTheme.colors
     val statusColor = when (test.status) {
-        ReportTestStatus.Failed, ReportTestStatus.Running, ReportTestStatus.Passed -> colors.ink
-        ReportTestStatus.Pending -> colors.faint
+    ReportTestStatus.Failed, ReportTestStatus.Running, ReportTestStatus.Passed -> colors.ink
+    ReportTestStatus.Pending, ReportTestStatus.Skipped -> colors.faint
     }
     AppRow(
         title = test.name,
@@ -161,6 +184,7 @@ private fun ReportTestStatus.label(): String = when (this) {
     ReportTestStatus.Running -> "Running"
     ReportTestStatus.Passed -> "Passed"
     ReportTestStatus.Failed -> "Failed"
+    ReportTestStatus.Skipped -> "Skipped"
 }
 
 private fun lastReportLine(at: Long?): String {

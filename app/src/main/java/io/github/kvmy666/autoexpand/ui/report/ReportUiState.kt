@@ -1,7 +1,7 @@
 package io.github.kvmy666.autoexpand.ui.report
 
 /** Per-test state in the report check list. */
-enum class ReportTestStatus { Pending, Running, Passed, Failed }
+enum class ReportTestStatus { Pending, Running, Passed, Failed, Skipped }
 
 data class ReportTest(
     val name: String,
@@ -22,6 +22,8 @@ data class ReportUiState(
     val sendEnabled: Boolean,
     val sending: Boolean,
     val ticketId: String?,
+    val selfTestRunning: Boolean = false,
+    val sendError: String? = null,
 )
 
 private const val DAY_MS = 24L * 60L * 60L * 1000L

@@ -49,6 +49,8 @@ data class AppColorTokens(
     val faint: Color,
     val hairline: Color,
     val hairlineStrong: Color,
+    /** Track of an OFF switch; kept >= 3:1 against bg/surface (WCAG 1.4.11). */
+    val controlTrackOff: Color,
     val isDark: Boolean,
 )
 
@@ -61,6 +63,7 @@ val DarkAppColors = AppColorTokens(
     faint = Color(0xFF6E6D65),
     hairline = Color(0xFF2A2C26),
     hairlineStrong = Color(0xFF3B3D35),
+    controlTrackOff = Color(0xFF64675C),
     isDark = true,
 )
 
@@ -73,6 +76,7 @@ val LightAppColors = AppColorTokens(
     faint = Color(0xFF9B9A8F),
     hairline = Color(0xFFDAD7CC),
     hairlineStrong = Color(0xFFC3C0B3),
+    controlTrackOff = Color(0xFF6F6E64),
     isDark = false,
 )
 

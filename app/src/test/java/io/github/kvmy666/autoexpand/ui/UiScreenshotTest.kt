@@ -53,7 +53,7 @@ class UiScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val out = File("/home/abdulkarim/AutoExpandNotifications/.pm/out-R6").apply { mkdirs() }
+    private val out = File("/home/abdulkarim/AutoExpandNotifications/.pm/out-MERGE1").apply { mkdirs() }
 
     private lateinit var prefs: SharedPreferences
 
@@ -86,6 +86,13 @@ class UiScreenshotTest {
             .putInt("zones_right_width_pct", 25)
             .putBoolean("whats_new_seen_3_3_5", true)
             .putStringSet("excluded_apps", emptySet())
+            .apply()
+
+        // The consent dialog is one-time and must not cover the screenshots; the Report screen
+        // reads this same store through ReportController.
+        context.getSharedPreferences("ae_report", Context.MODE_PRIVATE)
+            .edit()
+            .putString("consent", "yes")
             .apply()
 
         // Synchronous module-active path: isModuleActive() accepts a heartbeat younger than

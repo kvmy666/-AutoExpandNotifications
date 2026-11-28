@@ -517,7 +517,7 @@ fun AppSwitch(
             disabledThumbColor = colors.muted,
             checkedTrackColor = colors.ink,
             checkedIconColor = colors.bg,
-            uncheckedTrackColor = colors.hairlineStrong,
+            uncheckedTrackColor = colors.controlTrackOff,
             uncheckedIconColor = colors.bg,
             disabledCheckedTrackColor = colors.faint,
             disabledUncheckedTrackColor = colors.hairline,
