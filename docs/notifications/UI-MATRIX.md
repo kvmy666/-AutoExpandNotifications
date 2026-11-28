@@ -2,10 +2,10 @@
 
 Code: `7e343a4` + this MATRIX2 docs commit. Every row with a sha256 was measured by
 `Capabilities.buildForTest` — the engine's own presence-only resolver (`VendorProbeTest`) — against a
-decoded vendor APK; no second name list exists. MATRIX2 probed 23 vendor UI sections, 22 of them new
+decoded vendor APK; no second name list exists. MATRIX2 probed 24 vendor UI sections, 23 of them new
 (Samsung One UI 7, HyperOS 2, OxygenOS/ColorOS/realme UI 15, Pixel 15/16, Funtouch 15, Meizu Flyme 12,
 Honor 9/10, Motorola 15/16, Nothing 3/4, nubia RedMagicOS 10, Asus 15/16, Sony 15/16, Lenovo ZUI 15,
-Fairphone 6) plus MATRIX1's One UI 8.5, and re-ran the probe. **No engine behaviour changed and no catalog name was added**: every proven
+Fairphone 6, ColorOS 17-base realme UI 7.0) plus MATRIX1's One UI 8.5, and re-ran the probe. **No engine behaviour changed and no catalog name was added**: every proven
 replacement is a signature/identity change, not a name-only resolution (§5).
 
 ## 1. Tier rule
@@ -25,10 +25,11 @@ replacement is a signature/identity change, not a name-only resolution (§5).
 - **REFUSED** — no support claim and no automatic PASS. The engine may still install on such a
   device, but the matrix does not certify the result.
 
-**Arithmetic:** probed **28** = measured **1** + vendor-static **26** + public-source **1**.
-No-artifact rows: **5** (OriginOS 5, OriginOS 6, ZTE MyOS 15, Infinix XOS 15, Tecno HiOS 15).
+**Arithmetic:** probed **29** = measured **1** + vendor-static **27** + public-source **1**.
+No-artifact rows: **6** (OriginOS 5, OriginOS 6, ZTE MyOS 15, Infinix XOS 15, Tecno HiOS 15, One UI 9).
 LG is **out of scope** (newest public dump Android 13 / SDK 33, below minSdk 35). The OriginOS 6
-named-APK row from REV1 is retained in §2C as vendor-static-but-unprobed.
+named-APK row from REV1 is retained in §2C as vendor-static-but-unprobed. The exact OnePlus 15
+CPH2747 ColorOS 17 build is absent; the ColorOS 17 row is the realme GT 8 Pro A17 proxy (RE60C8L1).
 
 AOSP 17 also has an emulator runtime (`google_apis` API 37) recorded by MATRIX1; it is not the
 owner's hardware, so the row stays `public-source` and does not award AUTO PASS.
@@ -66,6 +67,7 @@ fallback.
 | vendor-static | nubia RedMagicOS 10.0.4_EU · NX769J / AQ3A.240812.002 | `519e32e8…` · 15.0.003.502 | 3/3 | Y | **OFF** | N | setGroupExpanded | Y | 1/1 | Y | **partial: HUD entry off** |
 | vendor-static | Asus ROG UI 15.30.4.58 · ROG Phone 9 AI2501 / AQ3A.240829.003 | `2895747e…` · 15.30.4.58 | 3/3 | Y | **OFF** | N | setGroupExpanded | Y | 1/1 | Y | **partial: HUD entry off** |
 | vendor-static | Asus ROG UI 16.10.0.8 · ROG Phone 9 AI2501 / BQ2A.250525.001 | `41bdf744…` · 16.10.0.8 | 3/3 | Y | show+onEntry | N | setGroupExpanded | Y | 1/1 | Y | **partial: auto-dismiss suppression off** |
+| vendor-static | **ColorOS 17 base** · realme UI 7.0 · GT 8 Pro RMX5210 / RE60C8L1 · CP21.260306.017 | `0cbc2520…` · 17.99.02 | 3/3 | Y | show+onEntry | N | **sUE fallback** | Y | 1/1 | Y | **partial: auto-dismiss off; adapter setGroupExpanded (sUE fallback); notifyHeightChanged/addNotification off** |
 
 `Y*` = `setIsExpanded(boolean)` is present in the decoded source (`NotificationStackScrollLayout.java`;
 ColorOS 15 `/tmp/oppo-nssl.java:3689`, realme `/tmp/realme-nssl.java:3689`) but the probe's dex2jar jar
@@ -101,17 +103,19 @@ could not confirm it. On-device Xposed does not use that verifier.
 | unverified | ZTE MyOS | 15 | all `?` | 31 ZTE repos, max Android 12; nubia A15 builds are RedMagicOS, which is the separate nubia row |
 | unverified | Infinix XOS | 15 (A15) | all `?` | 37 Infinix repos, no A15/A16 tag; newest A14 (`x6531b`, `x6532`, `x6711`, `x6739`) |
 | unverified | Tecno HiOS | 15 (A15) | all `?` | 24 Tecno repos, no A15/A16 tag; newest A14 (`ck8n`, `ck8nb`, `lh8n`) |
+| unverified | Samsung One UI 9 | 9 (A17) | all `?` | 245 Samsung repos / every ref scanned: **0 Android-17 tags**; newest A16 `BP4A.251205.006` (`S938BXXU9CZDP`, `pa3q`); Fold8/Flip8/S26 codenames absent. Source: `.pm/MATRIX2-a/a17-addendum-notes.md` |
 | out-of-scope | LG UX | 13 (SDK 33) | — | newest public dump `timelm`/`winglm` is Android 13 (2023-08/09), below minSdk 35 |
 
 ## 3. What the probe proves
 
-**Counts: 2 full / 11 partial / 15 blocked** across the 28 probed UI-versions.
+**Counts: 2 full / 12 partial / 15 blocked** across the 29 probed UI-versions.
 
 | outcome | count | rows |
 |---|---:|---|
 | full | 2 | OxygenOS 16 (measured), Oplus 16 qssi (`op611`) |
 | partial — HUD entry off | 8 | OxygenOS 15, ColorOS 15, realme UI 6, Meizu Flyme 12, Honor MagicOS 9, Nothing OS 3, nubia RedMagicOS 10, Asus ROG UI 15 |
 | partial — auto-dismiss suppression off (HUD entry present) | 3 | Funtouch OS 15, Nothing OS 4, Asus ROG UI 16 |
+| partial — A17 adapter group setter / height / addNotification off | 1 | ColorOS 17 base (realme UI 7.0 proxy) |
 | blocked — entrySbn (key resolves, SBN does not) | 11 | Pixel 15, One UI 7, HyperOS 2, HyperOS 3, Honor MagicOS 10, Motorola 15, Motorola 16, Sony 15, Sony 16, Lenovo ZUI 15, Fairphone 6 |
 | blocked — entry identity (both key/SBN) | 4 | Pixel 16, One UI 8.5, HyperOS 4, AOSP 17 |
 
@@ -141,8 +145,9 @@ The A15/A16 builds that report `entrySbn=0` carry the value in a field, or behin
 - AOSP 16/17 `EntryAdapter` replacements (MATRIX1): HyperOS 4 `NotificationEntryAdapter.java:138/168`, One UI 8.5 `...:152/182`; `GroupExpansionManagerImpl.setGroupExpanded(EntryAdapter, boolean)` and `StatusBarNotificationPresenter.onExpandClicked(row, EntryAdapter, boolean)` are the adapter-typed signatures.
 
 This is why the engine installs with `missingRequired=0` and then cannot register or capture a row on
-15 of the 28 probed UIs. HyperOS 3 and the field-only builds resolve `getKey()` but not `getSbn()`, so
-they fail one step later (blocked: entrySbn).
+15 of the 29 probed UIs. HyperOS 3 and the field-only builds resolve `getKey()` but not `getSbn()`, so
+they fail one step later (blocked: entrySbn). ColorOS 17 keeps `getSbn()` (`NotificationEntry.java:281`)
+and is *not* blocked by identity.
 
 ### 3.3 Other frozen-engine gaps
 
@@ -150,10 +155,10 @@ they fail one step later (blocked: entrySbn).
   Pixel 15/16, One UI 7, Motorola 15/16, Sony 15/16, Fairphone 6 and Honor MagicOS 10. The engine's
   shade-close `SessionEnd` does not install there; group reopen after a shade close is feature-off.
 - **HUD auto-dismiss suppression.** `StatusBarNotificationPresenter.onExpandClicked` is absent (probe 0)
-  on 12 UIs (both ColorOS/realme 15, Meizu, Funtouch 15, Honor 9/10, Nothing 3/4, nubia, Asus 15/16,
-  One UI 8.5, HyperOS 4, AOSP 17); the sticky-HUD suppression is feature-off on those.
-- **Group setter fallback.** One UI 8.5, HyperOS 4 and AOSP 17 resolve `setUserExpanded`, not
-  `setGroupExpanded(NotificationEntry, boolean)`; the engine's documented fallback is used.
+  on 13 UIs (both ColorOS/realme 15, Meizu, Funtouch 15, Honor 9/10, Nothing 3/4, nubia, Asus 15/16,
+  ColorOS 17 base, One UI 8.5, HyperOS 4, AOSP 17); the sticky-HUD suppression is feature-off on those.
+- **Group setter fallback.** One UI 8.5, HyperOS 4, AOSP 17 and ColorOS 17 resolve `setUserExpanded`,
+  not `setGroupExpanded(NotificationEntry, boolean)`; the engine's documented fallback is used.
 - **Probe artifacts / caveats.** ColorOS 15 and realme UI 6 `setIsExpanded` is present in source but
   the dex2jar jar throws `VerifyError` (see `Y*`). The Sony Xperia A15 APK as published has a
   4,096-byte hole in stored `resources.arsc`; its two dex files were recovered byte-exact by offset
@@ -162,6 +167,39 @@ they fail one step later (blocked: entrySbn).
 - **vivo Funtouch 15** is an SDK-35 SystemUI (versionName 15.0.0.0) on an Android-16 Beta platform
   (`BP2A.250124.003.A1`, preview_sdk=1); the row is kept as SDK 35 by the brief's gate and the platform
   difference is recorded.
+
+### 3.4 Android 17 ColorOS-base diff vs the measured OOS 16
+
+Measured side: `.local/corpus/oos16-systemui/16.0.9.400-live` decoded to
+`/home/abdulkarim/vendor-sysui/oos16-live/jadx`. A17 side: realme GT 8 Pro
+`/home/abdulkarim/vendor-sysui/realme-coloros17-a17/jadx` (realme UI 7.0 on the ColorOS 17 base,
+versionName `17.99.02`, sha256 `0cbc2520…`). Probe: `.pm/MATRIX2-a/probe-add1.md`. **Exact CPH2747
+ColorOS 17 build was not found** (`op611fl1` has A16 only); this is the Oplus-17 proxy.
+
+| piece | OOS 16 measured | ColorOS 17 base (A17) | probe |
+|---|---|---|---|
+| required row/exp | 3/3 | 3/3 | pass |
+| arrow | `mExpandClickListener` + `onClick(View)` | same names | 1/1 |
+| HUD `showNotification` | `HeadsUpManagerImpl.java:1179` — `public final void showNotification(NotificationEntry notificationEntry, boolean z) {` | `:940` — same 2-arg name/signature | 1/1 |
+| HUD `onEntryAdded` | `:863` — `public void onEntryAdded(HeadsUpEntry headsUpEntry, PinnedStatus pinnedStatus) {` | `:598` — same | 1/1 |
+| entry key / SBN | `NotificationEntry.java:251` `getKey()` / `:302` `getSbn()` | `PipelineEntry.java:51` `getKey()` / `EntryAdapter.java:35`; `NotificationEntry.java:281` `getSbn()` | 1/1 |
+| shade-open | `NotificationStackScrollLayout.java:6126` `setIsExpanded(boolean)` | `:5017` — same | 1/1 |
+| group setter | `GroupExpansionManagerImpl.java:102` `setGroupExpanded(NotificationEntry, boolean)` | `:113` — `setGroupExpanded(EntryAdapter, boolean)`; fallback `ExpandableNotificationRow.java:3386` `setUserExpanded(boolean, boolean)` | 0; fallback |
+| `collapseGroups` | `GroupExpansionManagerImpl.java:71` | `:78` | 1/1 |
+| HUD dismiss | `StatusBarNotificationPresenter.java:136` `onExpandClicked(NotificationEntry, boolean)` | `:330` — `onExpandClicked(ExpandableNotificationRow, EntryAdapter, boolean)` | 0 |
+| height refresh | `ExpandableNotificationRow.java:1627` `notifyHeightChanged(boolean)` | `:1782` — `notifyHeightChanged(String, boolean)` | 0 |
+| child add | `NotificationChildrenContainer.java:141` `addNotification(row, int)` | container `:55` has no `addNotification`; `ExpandableNotificationRow.java:785` `addChildNotification(row, int)` | add 0 / child 1 |
+| expansion listener | probe 0; interface emitted empty at `ExpandableNotificationRow.java:400` | probe 0; empty at `:414`; exact signature **UNVERIFIED** | 0/0 |
+| Oplus carrier | `oplusTouchHelper=1` | `1` (`OplusNotificationChildrenContainer.java:15`) | 1/1 |
+
+The core path survives: required pieces, HUD `showNotification`/`onEntryAdded`, arrow, shade-open,
+`collapseGroups`, group summary and `getKey`/`getSbn` all resolve. The A17 regressions are the
+adapter-typed `setGroupExpanded` (fallback `setUserExpanded` works), the 3-arg `onExpandClicked`
+(auto-dismiss suppression off), the `notifyHeightChanged(String, boolean)` change (height refresh off)
+and the dropped `NotificationChildrenContainer.addNotification` (`addChildNotification` still present).
+`expansionListenerOnChanged=0` is **not** an A17 regression: the measured OOS 16 probe already reports 0.
+So the owner's phone should keep the core expansion/HUD/group/shade behaviour after ColorOS 17, but the
+sticky-HUD suppression and height invalidation are at risk until the engine learns the A17 shapes.
 
 ## 4. Duo field identities
 
@@ -208,22 +246,28 @@ blocker and the A15 1-arg HUD gap below are the two field-wide issues.
 
 ## 5. What a follow-up needs
 
-The 15 blocked rows and the 8 HUD-partial rows are **not a catalog-name gap**. A follow-up engine
-round must:
+The 15 blocked rows and the 12 partial rows are **not a catalog-name gap**. A follow-up engine round
+must:
 
 1. **Entry identity.** Read `NotificationEntry.getSbn()` when present, else the `mSbn` field, else
    `EntryAdapter.getSbn()`; read `getKey()` from `PipelineEntry.key`/`EntryAdapter.getKey()`. This is
-   the single largest win: 15 of 28 probed UIs cannot register/capture a row today.
+   the single largest win: 15 of 29 probed UIs cannot register/capture a row today.
 2. **A15 HUD entry.** Hook `BaseHeadsUpManager.showNotification(NotificationEntry)` (or the
    `HeadsUpManagerPhone`/`HeadsUpManagerImpl` 1-arg override), substituting `args[0]` exactly as the
    2-arg path does. This restores the stale-sibling veto/expansion entry on OxygenOS/ColorOS/realme 15,
    Flyme 12, MagicOS 9, Nothing OS 3, RedMagicOS 10 and ROG UI 15.
 3. **Shade-close signal.** `collapseGroups()` is absent on seven UI-versions; find the A15/A16
    equivalent or carry the session end another way.
-4. **HUD auto-dismiss suppression.** `presenter.onExpandClicked` is absent on 12 UI-versions; keep the
+4. **HUD auto-dismiss suppression.** `presenter.onExpandClicked` is absent on 13 UI-versions; keep the
    documented fallback or add the vendor presenter name if one is proven.
+5. **A17 adapter shapes.** On the ColorOS 17 base the group setter is `setGroupExpanded(EntryAdapter,
+   boolean)` (sUE fallback works), the presenter is `onExpandClicked(row, EntryAdapter, boolean)`, and
+   `notifyHeightChanged(String, boolean)`; the direct `NotificationChildrenContainer.addNotification`
+   is gone (`addChildNotification` remains). The engine's HUD suppression and height invalidation need
+   these shapes. Also fetch the exact CPH2747 ColorOS 17 build when it is dumped to confirm the realme
+   proxy; no APK exists on the public server today.
 
-All four are behaviour changes and were outside this freeze. The decoded names/lines above are the
+All five are behaviour changes and were outside this freeze. The decoded names/lines above are the
 evidence base. **Catalog names added: none. JVM tests added: none.**
 
 ## 6. Probe evidence and artifacts
@@ -233,9 +277,11 @@ evidence base. **Catalog names added: none. JVM tests added: none.**
 | MATRIX1 probe (6 UIs + calibration) | `.pm/MATRIX1-a/probe-canonical.md`, `.pm/MATRIX1-a/probe-final.md` |
 | MATRIX2 core probe (10 UIs) | `.pm/MATRIX2-a/probe-core.md` |
 | MATRIX2 all-vendor probe (16 → 23 UIs) | `.pm/MATRIX2-a/probe-all.md`, `.pm/MATRIX2-a/probe-final.md` |
-| probe corpus (23 UIs, dex2jar 2.4 jars) | `/home/abdulkarim/vendor-sysui/probe2/` |
+| MATRIX2 A17 addendum probe (24 UIs) | `.pm/MATRIX2-a/probe-add1.md`, `.pm/MATRIX2-a/a17-addendum-notes.md` |
+| probe corpus (24 UIs, dex2jar 2.4 jars) | `/home/abdulkarim/vendor-sysui/probe2/` |
 | APKs + META (outside git) | `/home/abdulkarim/vendor-sysui/<ui>/` |
-| jadx trees | core 10 + One UI 8.5; the 13 late-added MATRIX2 rows (Honor 9/10, Motorola 15/16, Nothing 3/4, nubia, Asus 15/16, Sony 15/16, Lenovo, Fairphone) are **dex2jar-probe only, no jadx tree** |
+| ColorOS 17 proxy APK + OOS 16 baseline | `/home/abdulkarim/vendor-sysui/realme-coloros17-a17/`, `/home/abdulkarim/vendor-sysui/oos16-live/` |
+| jadx trees | core 10 + One UI 8.5 + ColorOS 17 + OOS 16 baseline; the 13 late-added MATRIX2 rows (Honor 9/10, Motorola 15/16, Nothing 3/4, nubia, Asus 15/16, Sony 15/16, Lenovo, Fairphone) are **dex2jar-probe only, no jadx tree** |
 | per-row TSVs | `/home/abdulkarim/vendor-sysui/_matrix2/waveA1.tsv`, `waveA4.tsv`, `waveC2.tsv`, `waveC3.tsv` |
 
 Every probed row's APK sha256 is in its `META.txt` / `probe2/<ui>/meta.txt`; the report
