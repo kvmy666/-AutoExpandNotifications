@@ -1,14 +1,17 @@
 package io.github.kvmy666.autoexpand
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,45 +19,40 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import android.widget.Toast
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import io.github.kvmy666.autoexpand.ui.components.AnimatedIcon
+import io.github.kvmy666.autoexpand.ui.components.AppButton
+import io.github.kvmy666.autoexpand.ui.components.AppButtonVariant
+import io.github.kvmy666.autoexpand.ui.components.AppDialog
+import io.github.kvmy666.autoexpand.ui.components.AppPanel
+import io.github.kvmy666.autoexpand.ui.components.AppRow
+import io.github.kvmy666.autoexpand.ui.components.AppText
+import io.github.kvmy666.autoexpand.ui.components.Chevron
+import io.github.kvmy666.autoexpand.ui.components.Hairline
+import io.github.kvmy666.autoexpand.ui.components.SectionLabel as AppSectionLabel
+import io.github.kvmy666.autoexpand.ui.theme.AppTheme
 
 // =============================================================================
-// Home Screen
+// Home Screen — a flat, rule-based index of the module's surfaces.
 // =============================================================================
+
+private const val GITHUB_URL = "https://github.com/kvmy666/-AutoExpandNotifications"
+private const val TELEGRAM_APP_URL = "tg://resolve?domain=autoexpandNotification"
+private const val TELEGRAM_WEB_URL = "https://t.me/autoexpandNotification"
 
 @Composable
 internal fun HomeScreen(
@@ -69,358 +67,372 @@ internal fun HomeScreen(
     onNavigate: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val colors = AppTheme.colors
     var showSupportDialog by remember { mutableStateOf(false) }
 
     if (showSupportDialog) {
-        val openPayPal: (String) -> Unit = { amount ->
-            showSupportDialog = false
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://paypal.me/kroomfahd/$amount"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
-        AlertDialog(
-            onDismissRequest = { showSupportDialog = false },
-            title = { Text("Buy me a coffee ☕") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        "Pick an amount — opens PayPal.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { openPayPal("1.99") },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("$1.99") }
-                        Button(
-                            onClick = { openPayPal("5") },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("$5") }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { openPayPal("10") },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("$10") }
-                        Button(
-                            onClick = { openPayPal("20") },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("$20") }
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        "Or send via username:",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            cm.setPrimaryClip(android.content.ClipData.newPlainText("username", "@kroomfahd"))
-                            android.widget.Toast.makeText(context, "Copied @kroomfahd", android.widget.Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("@kroomfahd — tap to copy") }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSupportDialog = false }) { Text("Close") }
-            }
-        )
+        SupportDialog(context) { showSupportDialog = false }
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        if (!rootAvailable) {
+        item {
+            Hero(isActive = isActive, rootAvailable = rootAvailable)
+        }
+
+        item {
+            Spacer(Modifier.height(28.dp))
+            AppSectionLabel("SURFACES")
+            Spacer(Modifier.height(4.dp))
+        }
+        item {
+            SurfaceRow(
+                asset = "bell.json",
+                title = "Notifications",
+                description = "Auto-expand in shade, heads-up and lock screen",
+                enabled = shadeEnabled,
+                tag = "home_notifications",
+                onClick = { onNavigate("notifications") },
+            )
+        }
+        item {
+            SurfaceRow(
+                asset = "keyboard.json",
+                title = "Keyboard",
+                description = "Clipboard, shortcuts and cursor tools in Gboard",
+                enabled = kbEnhancerEnabled,
+                tag = "home_keyboard",
+                onClick = { onNavigate("keyboard") },
+            )
+        }
+        item {
+            SurfaceRow(
+                asset = "screenshot.json",
+                title = "Snapper",
+                description = "Pin cropped screenshots on screen",
+                enabled = snapperMasterEnabled,
+                tag = "home_snapper",
+                onClick = { onNavigate("snapper") },
+            )
+        }
+        item {
+            SurfaceRow(
+                asset = "tap.json",
+                title = "Status Bar",
+                description = "Tap the status bar to trigger quick actions",
+                enabled = zonesEnabled,
+                tag = "home_zones",
+                onClick = { onNavigate("zones") },
+            )
+        }
+        item {
+            SurfaceRow(
+                asset = "sliders.json",
+                title = "System Behaviour",
+                description = "Back gesture haptic, keep screen on",
+                enabled = systemBehaviorEnabled,
+                tag = "home_system",
+                onClick = { onNavigate("system") },
+            )
+        }
+
+        item {
+            Spacer(Modifier.height(28.dp))
+            AppSectionLabel("REPORT & SUPPORT")
+            Spacer(Modifier.height(4.dp))
+        }
+        item {
+            ActionRow(
+                asset = "report-problem.json",
+                title = "Report",
+                description = "Run checks and open a ticket",
+                tag = "home_report",
+                onClick = { onNavigate("report") },
+            )
+        }
+        item {
+            ActionRow(
+                asset = "heart.json",
+                title = "Support",
+                description = "Help keep the module maintained",
+                onClick = { showSupportDialog = true },
+            )
+        }
+        item {
+            ActionRow(
+                asset = "star.json",
+                title = "GitHub",
+                description = "Star the repository",
+                onClick = { context.openUrl(GITHUB_URL) },
+            )
+        }
+        item {
+            ActionRow(
+                asset = "send.json",
+                title = "Telegram",
+                description = "Join the group",
+                onClick = { context.openTelegram() },
+            )
+        }
+
+        if (BuildConfig.DEBUG) {
             item {
-                VaultCard(
-                    modifier    = Modifier.fillMaxWidth(),
-                    borderColor = AppColors.Warning.copy(alpha = 0.5f)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            "Root access not detected",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = AppColors.Warning
-                        )
-                        Text(
-                            "Some features (zone gestures, screenshot, lock screen) require root to work. " +
-                            "Grant root access in your root manager and reopen the app.\n\n" +
-                            "This app is 100% safe — no internet access, no remote servers, no analytics. " +
-                            "Everything runs locally on your device.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                Spacer(Modifier.height(28.dp))
+                AppSectionLabel("DEBUG")
+                Spacer(Modifier.height(4.dp))
+            }
+            item {
+                ActionRow(
+                    asset = "lab-flask.json",
+                    title = "Testing",
+                    description = "Send test notifications, restart SystemUI, toggle the probe",
+                    tag = "home_testing",
+                    onClick = { onNavigate("testing") },
+                )
+            }
+            item {
+                Spacer(Modifier.height(16.dp))
+                DebugCard()
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(32.dp))
+            Hairline()
+            Spacer(Modifier.height(16.dp))
+            AppText(
+                "v4.0.0 · Local only. No analytics.",
+                style = AppTheme.type.label,
+                color = colors.muted,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun Hero(isActive: Boolean, rootAvailable: Boolean) {
+    val colors = AppTheme.colors
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            AppText("AUTOEXPAND", style = AppTheme.type.label, color = colors.muted)
+            AppText("SYSTEM UI", style = AppTheme.type.label, color = colors.muted)
+        }
+        Spacer(Modifier.height(14.dp))
+        AppText(
+            "Notifications, unfolded.",
+            style = AppTheme.type.display,
+            color = colors.ink,
+            maxLines = 2,
+        )
+        Spacer(Modifier.height(14.dp))
+        AppText(
+            "Expand bundles in the shade, keep heads-up banners readable, and make the " +
+                "lock screen behave. Everything stays on this device.",
+            style = AppTheme.type.body,
+            color = colors.muted,
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(if (isActive) colors.ink else colors.faint),
+            )
+            AppText(
+                if (isActive) "Module active" else "Module inactive",
+                style = AppTheme.type.bodySmall,
+                color = colors.ink,
+            )
+            AppText(
+                "LSPosed · SystemUI",
+                style = AppTheme.type.bodySmall,
+                color = colors.muted,
+            )
+        }
+        if (!rootAvailable) {
+            Spacer(Modifier.height(22.dp))
+            AppPanel {
+                Column(Modifier.padding(vertical = 14.dp)) {
+                    AppText(
+                        "Root access not detected",
+                        style = AppTheme.type.headline,
+                        color = colors.ink,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    AppText(
+                        "Some features need root: zone gestures, screenshot capture and the " +
+                            "lock-screen path. Grant root and reopen the app.",
+                        style = AppTheme.type.bodySmall,
+                        color = colors.muted,
+                        maxLines = 2,
+                    )
                 }
             }
         }
-        item {
-            VaultCard(
-                modifier    = Modifier.fillMaxWidth(),
-                borderColor = if (isActive) AppColors.Positive.copy(alpha = 0.5f)
-                              else AppColors.Warning.copy(alpha = 0.5f)
-            ) {
-                Text(
-                    text = if (isActive)
-                        "Module Active"
-                    else
-                        "Module Inactive — enable in LSPosed and reboot",
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isActive) AppColors.Positive else AppColors.Warning,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-        item {
-            FeatureCard(
-                icon      = Icons.Default.Notifications,
-                iconColor = Color(0xFF2196F3),
-                title     = "Notification Tweak",
-                subtitle  = "Auto-expand in shade, heads-up, lock screen",
-                isEnabled = shadeEnabled,
-                onClick   = { onNavigate("notifications") }
-            )
-        }
-        item {
-            FeatureCard(
-                icon      = Icons.Default.Keyboard,
-                iconColor = Color(0xFF4CAF50),
-                title     = "Gboard Tweak",
-                subtitle  = "Clipboard, shortcuts, cursor tools in Gboard",
-                isEnabled = kbEnhancerEnabled,
-                onClick   = { onNavigate("keyboard") }
-            )
-        }
-        item {
-            FeatureCard(
-                icon      = Icons.Default.CameraAlt,
-                iconColor = Color(0xFFFF9800),
-                title     = "Snapper Tweak",
-                subtitle  = "Pin cropped screenshots on screen",
-                isEnabled = snapperMasterEnabled,
-                onClick   = { onNavigate("snapper") }
-            )
-        }
-        item {
-            FeatureCard(
-                icon      = Icons.Default.TouchApp,
-                iconColor = Color(0xFF9C27B0),
-                title     = "Status Bar Tweak",
-                subtitle  = "Tap the status bar to trigger quick actions",
-                isEnabled = zonesEnabled,
-                onClick   = { onNavigate("zones") }
-            )
-        }
-        item {
-            FeatureCard(
-                icon      = Icons.Default.Tune,
-                iconColor = Color(0xFF00BCD4),
-                title     = "System Behavior",
-                subtitle  = "Back gesture haptic, keep screen on",
-                isEnabled = systemBehaviorEnabled,
-                onClick   = { onNavigate("system") }
-            )
-        }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SmallActionCard(
-                    icon      = Icons.Default.Favorite,
-                    iconColor = Color(0xFFE91E63),
-                    label     = "Support Dev",
-                    modifier  = Modifier.weight(1f),
-                    onClick   = { showSupportDialog = true }
-                )
-                SmallActionCard(
-                    icon      = Icons.Default.Star,
-                    iconColor = Color(0xFFFFC107),
-                    label     = "Star on GitHub",
-                    modifier  = Modifier.weight(1f),
-                    onClick   = {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/kvmy666/-AutoExpandNotifications"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    }
-                )
-            }
-        }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SmallActionCard(
-                    icon      = Icons.Default.BugReport,
-                    iconColor = Color(0xFFF44336),
-                    label     = "Report Problem",
-                    modifier  = Modifier.weight(1f),
-                    onClick   = {
-                        try {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?domain=kvmy1"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        } catch (_: Exception) {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/kvmy1"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    }
-                )
-                SmallActionCard(
-                    icon      = Icons.Default.Send,
-                    iconColor = Color(0xFF29B6F6),
-                    label     = "Telegram Group",
-                    modifier  = Modifier.weight(1f),
-                    onClick   = {
-                        try {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?domain=autoexpandNotification"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        } catch (_: Exception) {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/autoexpandNotification"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    }
-                )
-            }
-        }
-        if (io.github.kvmy666.autoexpand.BuildConfig.DEBUG) {
-            item {
-                FeatureCard(
-                    icon      = Icons.Default.Science,
-                    iconColor = Color(0xFF4DB6AC),
-                    title     = "Testing",
-                    subtitle  = "Send test notifications, restart SystemUI, toggle the probe",
-                    isEnabled = null,
-                    onClick   = { onNavigate("testing") }
-                )
-            }
-            item { DebugCard() }
-        }
     }
 }
 
 @Composable
-internal fun FeatureCard(
-    icon: ImageVector,
-    iconColor: Color,
+private fun SurfaceRow(
+    asset: String,
     title: String,
-    subtitle: String,
-    isEnabled: Boolean?,
+    description: String,
+    enabled: Boolean,
     onClick: () -> Unit,
+    tag: String? = null,
 ) {
-    val active = isEnabled == true
-    VaultCard(
-        onClick     = onClick,
-        modifier    = Modifier.fillMaxWidth(),
-        borderColor = if (active) AppColors.Accent.copy(alpha = 0.55f) else AppColors.Divider
+    var replay by remember { mutableIntStateOf(0) }
+    Hairline()
+    AppRow(
+        title = title,
+        modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
+        description = description,
+        leading = {
+            AnimatedIcon(
+                asset = asset,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clickable { replay++ },
+                replayKey = replay,
+                tint = AppTheme.colors.ink,
+            )
+        },
+        trailing = {
+            AppText(
+                if (enabled) "On" else "Off",
+                style = AppTheme.type.label,
+                color = AppTheme.colors.muted,
+            )
+        },
+        onClick = {
+            replay++
+            onClick()
+        },
+    )
+}
+
+@Composable
+private fun ActionRow(
+    asset: String,
+    title: String,
+    description: String,
+    onClick: () -> Unit,
+    tag: String? = null,
+) {
+    var replay by remember { mutableIntStateOf(0) }
+    Hairline()
+    AppRow(
+        title = title,
+        modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
+        description = description,
+        leading = {
+            AnimatedIcon(
+                asset = asset,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clickable { replay++ },
+                replayKey = replay,
+                tint = AppTheme.colors.ink,
+            )
+        },
+        trailing = { Chevron() },
+        onClick = {
+            replay++
+            onClick()
+        },
+    )
+}
+
+@Composable
+private fun SupportDialog(context: Context, onDismiss: () -> Unit) {
+    val colors = AppTheme.colors
+    val openPayPal: (String) -> Unit = { amount ->
+        onDismiss()
+        context.openUrl("https://paypal.me/kroomfahd/$amount")
+    }
+    AppDialog(
+        title = "Buy me a coffee",
+        onDismiss = onDismiss,
+        dismissLabel = "Close",
+        body = "Pick an amount — opens PayPal.",
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(iconColor.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconColor,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (isEnabled != null) {
-                StatePill(active)
-            } else {
-                Text(
-                    "›",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            AppButton(
+                label = "$1.99",
+                onClick = { openPayPal("1.99") },
+                modifier = Modifier.weight(1f),
+                variant = AppButtonVariant.Outline,
+            )
+            AppButton(
+                label = "$5",
+                onClick = { openPayPal("5") },
+                modifier = Modifier.weight(1f),
+                variant = AppButtonVariant.Outline,
+            )
         }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppButton(
+                label = "$10",
+                onClick = { openPayPal("10") },
+                modifier = Modifier.weight(1f),
+                variant = AppButtonVariant.Outline,
+            )
+            AppButton(
+                label = "$20",
+                onClick = { openPayPal("20") },
+                modifier = Modifier.weight(1f),
+                variant = AppButtonVariant.Outline,
+            )
+        }
+        AppText(
+            "Or send via username:",
+            style = AppTheme.type.bodySmall,
+            color = colors.muted,
+        )
+        AppButton(
+            label = "@kroomfahd — tap to copy",
+            onClick = {
+                val clipboard =
+                    context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("username", "@kroomfahd"))
+                Toast.makeText(context, "Copied @kroomfahd", Toast.LENGTH_SHORT).show()
+            },
+            modifier = Modifier.fillMaxWidth(),
+            variant = AppButtonVariant.Outline,
+        )
     }
 }
 
-/** Animated ON/OFF pill — accent-tinted when active, dim surface when off. */
-@Composable
-internal fun StatePill(active: Boolean) {
-    val bg by animateColorAsState(
-        if (active) AppColors.AccentTint else AppColors.Surface, tween(220), label = "pill-bg"
-    )
-    val fg by animateColorAsState(
-        if (active) AppColors.Accent else AppColors.TextDim, tween(220), label = "pill-fg"
-    )
-    Text(
-        text = if (active) "ON" else "OFF",
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = fg,
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bg)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+private fun Context.openUrl(url: String) {
+    startActivity(
+        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 }
 
-@Composable
-internal fun SmallActionCard(
-    icon: ImageVector,
-    iconColor: Color,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    VaultCard(onClick = onClick, modifier = modifier) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(iconColor.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(20.dp))
-            }
-            Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
-        }
+private fun Context.openTelegram() {
+    try {
+        openUrl(TELEGRAM_APP_URL)
+    } catch (_: Exception) {
+        openUrl(TELEGRAM_WEB_URL)
     }
 }

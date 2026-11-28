@@ -9,9 +9,9 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.kvmy666.autoexpand.ui.theme.AutoExpandTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -303,7 +303,7 @@ class MainActivity : ComponentActivity() {
         writePrefsFile(this)
 
         setContent {
-            MaterialTheme(colorScheme = appDarkColorScheme()) {
+            AutoExpandTheme {
                 SettingsScreen(prefs)
             }
         }

@@ -9,15 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,6 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import io.github.kvmy666.autoexpand.ui.components.AppButton
+import io.github.kvmy666.autoexpand.ui.components.AppButtonVariant
+import io.github.kvmy666.autoexpand.ui.components.AppPanel
+import io.github.kvmy666.autoexpand.ui.components.AppSegmented
+import io.github.kvmy666.autoexpand.ui.components.AppText
+import io.github.kvmy666.autoexpand.ui.theme.AppTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,55 +70,53 @@ internal fun TestingScreen(
         }
     }
 
+    val delayValues = listOf(0, 5, 10, 15)
+    val delayLabels = delayValues.map { if (it == 0) "Now" else "${it}s" }
+
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
         if (!hasPermission) {
-            SettingsCard {
-                SectionLabel("Permission required", color = MaterialTheme.colorScheme.error)
-                Text(
+            AppPanel {
+                SectionLabel("Permission required", color = AppTheme.colors.ink)
+                AppText(
                     "POST_NOTIFICATIONS has not been granted, so nothing can be posted.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = AppTheme.type.body,
+                    color = AppTheme.colors.muted,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
-                Button(
+                AppButton(
+                    label = "Grant permission",
                     onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                     modifier = Modifier.fillMaxWidth().padding(16.dp)
-                ) { Text("Grant permission") }
+                )
             }
         }
 
         // ── Delay ─────────────────────────────────────────────────────────────
-        SettingsCard {
+        AppPanel {
             SectionLabel("Post delay")
-            Text(
+            AppText(
                 "Use a delay to lock the screen before the notification arrives — lock-screen " +
                 "behaviour can only be tested with a notification that lands while locked.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = AppTheme.type.bodySmall,
+                color = AppTheme.colors.muted,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(0, 5, 10, 15).forEach { s ->
-                    FilterChip(
-                        selected = delaySeconds == s,
-                        onClick  = { delaySeconds = s },
-                        label    = { Text(if (s == 0) "Now" else "${s}s") },
-                        colors   = FilterChipDefaults.filterChipColors()
-                    )
-                }
-            }
+            AppSegmented(
+                options = delayLabels,
+                selectedIndex = delayValues.indexOf(delaySeconds).coerceAtLeast(0),
+                onSelect = { index -> delayValues.getOrNull(index)?.let { delaySeconds = it } },
+                modifier = Modifier.fillMaxWidth().padding(16.dp)
+            )
         }
 
         // ── Senders ───────────────────────────────────────────────────────────
-        SettingsCard {
+        AppPanel {
             SectionLabel("Send test notification", accent = true)
             TestNotifier.Kind.entries.forEach { kind ->
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Button(
+                    AppButton(
+                        label = kind.label,
                         onClick = {
                             TestNotifier.post(context, kind, delaySeconds * 1000L)
                             if (delaySeconds > 0) {
@@ -130,21 +127,23 @@ internal fun TestingScreen(
                                 ).show()
                             }
                         },
-                        enabled  = hasPermission,
+                        enabled = hasPermission,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(kind.label) }
-                    Text(
+                    )
+                    AppText(
                         kind.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = AppTheme.type.bodySmall,
+                        color = AppTheme.colors.muted,
                         modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
                     )
                 }
             }
-            OutlinedButton(
-                onClick  = { TestNotifier.cancelAll(context) },
-                modifier = Modifier.fillMaxWidth().padding(16.dp)
-            ) { Text("Clear all test notifications") }
+            AppButton(
+                label = "Clear all test notifications",
+                onClick = { TestNotifier.cancelAll(context) },
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                variant = AppButtonVariant.Outline
+            )
         }
 
         // ── Engine selection lives in the notification settings, not here ─────
@@ -153,7 +152,7 @@ internal fun TestingScreen(
         // and the Apply & restart action are all in the Notifications card.
 
         // ── Diagnostics ───────────────────────────────────────────────────────
-        SettingsCard {
+        AppPanel {
             SectionLabel("Diagnostics")
             ToggleRow(
                 title = "Notification probe",
@@ -168,25 +167,26 @@ internal fun TestingScreen(
                 checked = v2Logging,
                 onCheckedChange = { v2Logging = it; onToggle("notif_debug_logging", it) }
             )
-            Text(
+            AppText(
                 "adb logcat -s AENotifProbe:D AENotif:D",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = AppTheme.type.bodySmall,
+                color = AppTheme.colors.muted,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
         }
 
         // ── SystemUI restart ──────────────────────────────────────────────────
-        SettingsCard {
+        AppPanel {
             SectionLabel("Reload module")
-            Text(
+            AppText(
                 "Restarts SystemUI so newly-installed hook code loads without a reboot. " +
                 "The screen will flicker and the status bar will disappear for a second.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = AppTheme.type.bodySmall,
+                color = AppTheme.colors.muted,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
-            Button(
+            AppButton(
+                label = if (restarting) "Restarting…" else "Restart SystemUI",
                 onClick = {
                     restarting = true
                     scope.launch {
@@ -201,13 +201,13 @@ internal fun TestingScreen(
                         }
                     }
                 },
-                enabled  = !restarting,
+                enabled = !restarting,
                 modifier = Modifier.fillMaxWidth().padding(16.dp)
-            ) { Text(if (restarting) "Restarting…" else "Restart SystemUI") }
-            Text(
+            )
+            AppText(
                 "Termux equivalent:\nsu -c 'pkill -TERM -f com.android.systemui'",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = AppTheme.type.bodySmall,
+                color = AppTheme.colors.muted,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
         }

@@ -14,30 +14,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,13 +34,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import io.github.kvmy666.autoexpand.ui.components.AppButton
+import io.github.kvmy666.autoexpand.ui.components.AppButtonVariant
+import io.github.kvmy666.autoexpand.ui.components.AppChoiceSheet
+import io.github.kvmy666.autoexpand.ui.components.AppDialog
+import io.github.kvmy666.autoexpand.ui.components.AppScreen
+import io.github.kvmy666.autoexpand.ui.components.AppText
+import io.github.kvmy666.autoexpand.ui.components.Hairline
+import io.github.kvmy666.autoexpand.ui.theme.AppTheme
+import io.github.kvmy666.autoexpand.ui.theme.AutoExpandTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,124 +62,129 @@ class SnapHistoryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val scheme = if (isSystemInDarkTheme())
-                dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
-            MaterialTheme(colorScheme = scheme) {
-                SnapHistoryScreen()
+            AutoExpandTheme {
+                SnapHistoryScreen(onBack = { finish() })
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SnapHistoryScreen() {
+private fun SnapHistoryScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val colors  = AppTheme.colors
     val db      = remember { SnapHistoryDb(context) }
     var entries by remember { mutableStateOf(db.getAll()) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
     if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title   = { Text("Clear all snaps?") },
-            text    = { Text("This will permanently delete all ${entries.size} saved snaps from storage.") },
-            confirmButton = {
-                Button(onClick = {
-                    showClearConfirm = false
-                    entries.forEach { File(it.filePath).delete() }
-                    db.deleteAll()
-                    entries = emptyList()
-                }) { Text("Delete all") }
+        AppDialog(
+            title = "Clear all snaps?",
+            body = "This will permanently delete all ${entries.size} saved snaps from storage.",
+            onDismiss = { showClearConfirm = false },
+            dismissLabel = "Cancel",
+            confirmLabel = "Delete all",
+            onConfirm = {
+                showClearConfirm = false
+                entries.forEach { File(it.filePath).delete() }
+                db.deleteAll()
+                entries = emptyList()
             },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") }
-            }
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Snap History") },
-                actions = {
-                    if (entries.isNotEmpty()) {
-                        TextButton(onClick = { showClearConfirm = true }) {
-                            Text("Clear all")
-                        }
-                    }
-                }
-            )
-        }
-    ) { padding ->
+    AppScreen(title = "Snap history", onBack = onBack) {
         if (entries.isEmpty()) {
             Box(
-                modifier         = Modifier.fillMaxSize().padding(padding),
+                modifier         = Modifier.fillMaxSize().navigationBarsPadding(),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No snaps saved yet", style = MaterialTheme.typography.bodyLarge)
+                AppText(
+                    text  = "No snaps saved yet",
+                    style = AppTheme.type.body,
+                    color = colors.muted,
+                )
             }
         } else {
-            LazyVerticalGrid(
-                columns                  = GridCells.Fixed(2),
-                modifier                 = Modifier.fillMaxSize().padding(padding).padding(4.dp),
-                horizontalArrangement    = Arrangement.spacedBy(4.dp),
-                verticalArrangement      = Arrangement.spacedBy(4.dp)
-            ) {
-                items(items = entries, key = { it.id }) { entry ->
-                    SnapHistoryItem(
-                        entry         = entry,
-                        onDelete      = {
-                            File(entry.filePath).delete()
-                            db.delete(entry.id)
-                            entries = db.getAll()
-                        },
-                        onShare       = {
-                            val file = File(entry.filePath)
-                            if (file.exists()) {
-                                val uri = FileProvider.getUriForFile(
-                                    context,
-                                    "io.github.kvmy666.autoexpand.fileprovider",
-                                    file
-                                )
-                                context.startActivity(
-                                    Intent.createChooser(
-                                        Intent(Intent.ACTION_SEND).apply {
-                                            type = "image/png"
-                                            putExtra(Intent.EXTRA_STREAM, uri)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }, "Share snap"
-                                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                                )
-                            }
-                        },
-                        onFloat       = {
-                            // Re-open this snap as a floating overlay via SnapperService
-                            val svc = Intent(context, SnapperService::class.java).apply {
-                                action = SnapperService.ACTION_FLOAT_SNAP
-                                putExtra(SnapperService.EXTRA_SNAP_PATH, entry.filePath)
-                            }
-                            context.startForegroundService(svc)
-                            Toast.makeText(context, "Snap pinned as overlay", Toast.LENGTH_SHORT).show()
-                        },
-                        onOpenGallery = {
-                            val file = File(entry.filePath)
-                            if (file.exists()) {
-                                val uri = FileProvider.getUriForFile(
-                                    context,
-                                    "io.github.kvmy666.autoexpand.fileprovider",
-                                    file
-                                )
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(uri, "image/png")
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                                 Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                                )
-                            }
-                        }
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier              = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment     = Alignment.CenterVertically,
+                ) {
+                    AppButton(
+                        label   = "Clear all",
+                        onClick = { showClearConfirm = true },
+                        variant = AppButtonVariant.Ghost,
                     )
+                }
+                LazyVerticalGrid(
+                    columns               = GridCells.Fixed(2),
+                    modifier              = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement   = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(items = entries, key = { it.id }) { entry ->
+                        SnapHistoryItem(
+                            entry         = entry,
+                            onDelete      = {
+                                File(entry.filePath).delete()
+                                db.delete(entry.id)
+                                entries = db.getAll()
+                            },
+                            onShare       = {
+                                val file = File(entry.filePath)
+                                if (file.exists()) {
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "io.github.kvmy666.autoexpand.fileprovider",
+                                        file
+                                    )
+                                    context.startActivity(
+                                        Intent.createChooser(
+                                            Intent(Intent.ACTION_SEND).apply {
+                                                type = "image/png"
+                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }, "Share snap"
+                                        ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                                    )
+                                }
+                            },
+                            onFloat       = {
+                                // Re-open this snap as a floating overlay via SnapperService
+                                val svc = Intent(context, SnapperService::class.java).apply {
+                                    action = SnapperService.ACTION_FLOAT_SNAP
+                                    putExtra(SnapperService.EXTRA_SNAP_PATH, entry.filePath)
+                                }
+                                context.startForegroundService(svc)
+                                Toast.makeText(context, "Snap pinned as overlay", Toast.LENGTH_SHORT).show()
+                            },
+                            onOpenGallery = {
+                                val file = File(entry.filePath)
+                                if (file.exists()) {
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "io.github.kvmy666.autoexpand.fileprovider",
+                                        file
+                                    )
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(uri, "image/png")
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                                     Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    )
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -200,6 +200,7 @@ private fun SnapHistoryItem(
     onOpenGallery : () -> Unit,
 ) {
     val context  = LocalContext.current
+    val colors   = AppTheme.colors
     val scope    = rememberCoroutineScope()
     var bitmap   by remember { mutableStateOf<Bitmap?>(null) }
     var showMenu by remember { mutableStateOf(false) }
@@ -215,11 +216,12 @@ private fun SnapHistoryItem(
         }
     }
 
-    Card(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { showMenu = true }
     ) {
+        Hairline()
         Box {
             if (bitmap != null) {
                 Image(
@@ -232,64 +234,59 @@ private fun SnapHistoryItem(
                 Box(
                     modifier         = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(colors.surface)
                         .padding(32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    AppText(
+                        text  = "Loading…",
+                        style = AppTheme.type.bodySmall,
+                        color = colors.muted,
+                    )
                 }
             }
 
-            Text(
+            AppText(
                 text      = dateStr,
-                style     = MaterialTheme.typography.labelSmall,
-                color     = Color.White,
+                style     = AppTheme.type.label,
+                color     = colors.ink,
+                textAlign = TextAlign.Center,
                 modifier  = Modifier
                     .align(Alignment.BottomCenter)
-                    .background(Color(0x99000000))
+                    .background(colors.elevated.copy(alpha = 0.85f))
                     .fillMaxWidth()
                     .padding(4.dp),
-                textAlign = TextAlign.Center
             )
-
-            DropdownMenu(
-                expanded         = showMenu,
-                onDismissRequest = { showMenu = false }
-            ) {
-                DropdownMenuItem(
-                    text    = { Text("Float / Pin") },
-                    onClick = { showMenu = false; onFloat() }
-                )
-                DropdownMenuItem(
-                    text    = { Text("Open in Gallery") },
-                    onClick = { showMenu = false; onOpenGallery() }
-                )
-                DropdownMenuItem(
-                    text    = { Text("Save to Gallery") },
-                    onClick = {
-                        showMenu = false
-                        scope.launch {
-                            val saved = withContext(Dispatchers.IO) {
-                                saveEntryToGallery(context, entry.filePath)
-                            }
-                            Toast.makeText(
-                                context,
-                                if (saved) "Saved to gallery" else "Save failed",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                )
-                DropdownMenuItem(
-                    text    = { Text("Share") },
-                    onClick = { showMenu = false; onShare() }
-                )
-                DropdownMenuItem(
-                    text    = { Text("Delete") },
-                    onClick = { showMenu = false; onDelete() }
-                )
-            }
         }
+        Hairline()
+    }
+
+    if (showMenu) {
+        AppChoiceSheet(
+            title    = "Snap",
+            options  = listOf("Float / Pin", "Open in Gallery", "Save to Gallery", "Share", "Delete"),
+            selected = null,
+            onSelect = { option ->
+                showMenu = false
+                when (option) {
+                    "Float / Pin"     -> onFloat()
+                    "Open in Gallery" -> onOpenGallery()
+                    "Save to Gallery" -> scope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            saveEntryToGallery(context, entry.filePath)
+                        }
+                        Toast.makeText(
+                            context,
+                            if (saved) "Saved to gallery" else "Save failed",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    "Share"           -> onShare()
+                    "Delete"          -> onDelete()
+                }
+            },
+            onDismiss = { showMenu = false },
+        )
     }
 }
 

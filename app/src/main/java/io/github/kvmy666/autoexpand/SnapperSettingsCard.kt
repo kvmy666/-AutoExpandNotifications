@@ -1,58 +1,42 @@
 package io.github.kvmy666.autoexpand
 
 import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.kvmy666.autoexpand.ui.components.AppButton
+import io.github.kvmy666.autoexpand.ui.components.AppDialog
+import io.github.kvmy666.autoexpand.ui.components.AppPanel
+import io.github.kvmy666.autoexpand.ui.components.AppProgress
+import io.github.kvmy666.autoexpand.ui.components.AppRow
+import io.github.kvmy666.autoexpand.ui.components.AppSegmented
+import io.github.kvmy666.autoexpand.ui.components.AppText
+import io.github.kvmy666.autoexpand.ui.components.AppTextField
+import io.github.kvmy666.autoexpand.ui.components.Chevron
+import io.github.kvmy666.autoexpand.ui.theme.AppTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import android.util.Log
-import android.widget.Toast
-import androidx.compose.runtime.LaunchedEffect
-import androidx.core.content.FileProvider
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SnapperSettingsCard(
     snapperMasterEnabled : Boolean,
@@ -86,132 +70,94 @@ internal fun SnapperSettingsCard(
         android.net.Uri.parse("package:${context.packageName}")
     ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    VaultCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-            SectionLabel(stringResource(R.string.snapper_section_title), accent = true)
+    val methodValues = listOf("qs_tile", "edge_button", "both")
+    val methodLabels = listOf(
+        stringResource(R.string.snapper_method_qs),
+        stringResource(R.string.snapper_method_edge),
+        stringResource(R.string.snapper_method_both),
+    )
+    val sideValues = listOf("left", "right")
+    val sideLabels = listOf(
+        stringResource(R.string.snapper_side_left),
+        stringResource(R.string.snapper_side_right),
+    )
 
-            // ── Overlay permission warning ────────────────────────────────────
-            if (!hasOverlayPermission) {
-                Card(
-                    onClick  = { context.startActivity(grantOverlayIntent) },
-                    colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    Row(
-                        modifier          = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            imageVector       = Icons.Filled.Info,
-                            contentDescription = null,
-                            tint              = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Column {
-                            Text(
-                                text  = "Overlay Permission Required",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Text(
-                                text  = "Tap here to grant 'Display over other apps' — Snapper will not work without it.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        }
-                    }
+    AppPanel(modifier = Modifier.fillMaxWidth()) {
+        SectionLabel(stringResource(R.string.snapper_section_title), accent = true)
+
+        // ── Overlay permission warning ────────────────────────────────────────
+        if (!hasOverlayPermission) {
+            AppRow(
+                title = "Overlay Permission Required",
+                description = "Tap here to grant 'Display over other apps' — Snapper will not work without it.",
+                trailing = { Chevron() },
+                onClick = { context.startActivity(grantOverlayIntent) }
+            )
+        }
+
+        ToggleRow(
+            title           = stringResource(R.string.snapper_master_toggle_title),
+            description     = if (hasOverlayPermission) stringResource(R.string.snapper_master_toggle_desc)
+                              else "Grant overlay permission first",
+            checked         = snapperMasterEnabled && hasOverlayPermission,
+            onCheckedChange = { v ->
+                if (v && !hasOverlayPermission) {
+                    context.startActivity(grantOverlayIntent)
+                } else {
+                    onMasterEnabledChange(v)
                 }
             }
+        )
 
-            ToggleRow(
-                title           = stringResource(R.string.snapper_master_toggle_title),
-                description     = if (hasOverlayPermission) stringResource(R.string.snapper_master_toggle_desc)
-                                  else "Grant overlay permission first",
-                checked         = snapperMasterEnabled && hasOverlayPermission,
-                onCheckedChange = { v ->
-                    if (v && !hasOverlayPermission) {
-                        context.startActivity(grantOverlayIntent)
-                    } else {
-                        onMasterEnabledChange(v)
-                    }
-                }
+        // Activation method: QS tile | Edge button | Both.
+        // The Power + Volume-Down chord was removed in 3.2.2 — it had to block the
+        // system screenshot before it knew whether Snapper would replace it, which
+        // broke screenshots outright on some devices. Snapper no longer touches
+        // hardware keys at all.
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            AppText(stringResource(R.string.snapper_activation_title), style = AppTheme.type.body)
+            AppSegmented(
+                options = methodLabels,
+                selectedIndex = methodValues.indexOf(snapperMethod).coerceAtLeast(0),
+                onSelect = { index -> methodValues.getOrNull(index)?.let(onMethodChange) },
+                modifier = Modifier.padding(top = 8.dp),
             )
+        }
 
-            // Activation method: QS tile | Edge button | Both.
-            // The Power + Volume-Down chord was removed in 3.2.2 — it had to block the
-            // system screenshot before it knew whether Snapper would replace it, which
-            // broke screenshots outright on some devices. Snapper no longer touches
-            // hardware keys at all.
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text(text = stringResource(R.string.snapper_activation_title), style = MaterialTheme.typography.bodyLarge)
-                Spacer(modifier = Modifier.padding(top = 8.dp))
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = snapperMethod == "qs_tile",
-                        onClick  = { onMethodChange("qs_tile") },
-                        shape    = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                        label    = { Text(stringResource(R.string.snapper_method_qs)) }
-                    )
-                    SegmentedButton(
-                        selected = snapperMethod == "edge_button",
-                        onClick  = { onMethodChange("edge_button") },
-                        shape    = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                        label    = { Text(stringResource(R.string.snapper_method_edge)) }
-                    )
-                    SegmentedButton(
-                        selected = snapperMethod == "both",
-                        onClick  = { onMethodChange("both") },
-                        shape    = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                        label    = { Text(stringResource(R.string.snapper_method_both)) }
-                    )
-                }
-            }
-
-            AnimatedVisibility(visible = snapperMethod == "edge_button" || snapperMethod == "both") {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text(text = stringResource(R.string.snapper_button_side_title), style = MaterialTheme.typography.bodyLarge)
-                    Spacer(modifier = Modifier.padding(top = 8.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SegmentedButton(
-                            selected = snapperButtonSide == "left",
-                            onClick  = { onSideChange("left") },
-                            shape    = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                            label    = { Text(stringResource(R.string.snapper_side_left)) }
-                        )
-                        SegmentedButton(
-                            selected = snapperButtonSide == "right",
-                            onClick  = { onSideChange("right") },
-                            shape    = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                            label    = { Text(stringResource(R.string.snapper_side_right)) }
-                        )
-                    }
-                }
-            }
-
-            ToggleRow(
-                title           = stringResource(R.string.snapper_double_tap_title),
-                description     = stringResource(R.string.snapper_double_tap_desc),
-                checked         = snapperDoubleTap,
-                onCheckedChange = onDoubleTapChange
-            )
-
-            OutlinedTextField(
-                value           = snapperHistLimit,
-                onValueChange   = onHistLimitChange,
-                label           = { Text(stringResource(R.string.snapper_history_limit_title)) },
-                supportingText  = { Text(stringResource(R.string.snapper_history_limit_desc)) },
-                modifier        = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine      = true
-            )
-
-            Button(
-                onClick  = { context.startActivity(Intent(context, SnapHistoryActivity::class.java)) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(bottom = 8.dp)
-            ) {
-                Text(stringResource(R.string.snapper_view_history))
+        AnimatedVisibility(visible = snapperMethod == "edge_button" || snapperMethod == "both") {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                AppText(stringResource(R.string.snapper_button_side_title), style = AppTheme.type.body)
+                AppSegmented(
+                    options = sideLabels,
+                    selectedIndex = sideValues.indexOf(snapperButtonSide).coerceAtLeast(0),
+                    onSelect = { index -> sideValues.getOrNull(index)?.let(onSideChange) },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
         }
+
+        ToggleRow(
+            title           = stringResource(R.string.snapper_double_tap_title),
+            description     = stringResource(R.string.snapper_double_tap_desc),
+            checked         = snapperDoubleTap,
+            onCheckedChange = onDoubleTapChange
+        )
+
+        AppTextField(
+            value = snapperHistLimit,
+            onValueChange = onHistLimitChange,
+            label = stringResource(R.string.snapper_history_limit_title),
+            supporting = stringResource(R.string.snapper_history_limit_desc),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            keyboardType = KeyboardType.Number,
+            singleLine = true
+        )
+
+        AppButton(
+            label = stringResource(R.string.snapper_view_history),
+            onClick = { context.startActivity(Intent(context, SnapHistoryActivity::class.java)) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).padding(bottom = 8.dp)
+        )
     }
 }
 
@@ -244,51 +190,46 @@ internal fun DebugCard() {
     }
 
     if (showDialog) {
-        AlertDialog(
-            onDismissRequest = { showDialog = false },
-            title = { Text("Capture Debug Logs") },
-            text = {
-                Text(
-                    "1. Tap Start — a 30-second timer begins\n" +
-                    "2. Do the action that is NOT working\n" +
-                    "   (e.g. long-press your status bar zone)\n" +
-                    "3. Wait for the timer to finish\n" +
-                    "4. Share the log file that appears\n\n" +
-                    "Root access is required."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showDialog = false; isCapturing = true }) { Text("Start") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDialog = false }) { Text("Cancel") }
-            }
+        AppDialog(
+            title = "Capture Debug Logs",
+            onDismiss = { showDialog = false },
+            confirmLabel = "Start",
+            onConfirm = { showDialog = false; isCapturing = true },
+            dismissLabel = "Cancel",
+            body = "1. Tap Start — a 30-second timer begins\n" +
+                "2. Do the action that is NOT working\n" +
+                "   (e.g. long-press your status bar zone)\n" +
+                "3. Wait for the timer to finish\n" +
+                "4. Share the log file that appears\n\n" +
+                "Root access is required."
         )
     }
 
-    Card {
+    AppPanel {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Default.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Capture Debug Logs", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            }
-            Text(
+            AppText(
+                "Capture Debug Logs",
+                style = AppTheme.type.headline,
+                color = AppTheme.colors.ink,
+            )
+            AppText(
                 text = "30-second log snapshot. Tap Start, reproduce the failing action, then share the file.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = AppTheme.type.body,
+                color = AppTheme.colors.muted,
             )
             if (isCapturing) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text("Recording… ${countdown}s remaining", style = MaterialTheme.typography.bodySmall)
-                }
+                AppText(
+                    "Recording… ${countdown}s remaining",
+                    style = AppTheme.type.bodySmall,
+                    color = AppTheme.colors.ink,
+                )
+                AppProgress((30 - countdown) / 30f)
             } else {
-                Button(onClick = { showDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Start Debug Capture")
-                }
+                AppButton(
+                    label = "Start Debug Capture",
+                    onClick = { showDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

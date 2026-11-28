@@ -13,18 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -34,8 +25,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.kvmy666.autoexpand.ui.components.AppButton
+import io.github.kvmy666.autoexpand.ui.components.AppButtonVariant
+import io.github.kvmy666.autoexpand.ui.components.AppDialog
+import io.github.kvmy666.autoexpand.ui.components.AppPanel
+import io.github.kvmy666.autoexpand.ui.components.AppRow
+import io.github.kvmy666.autoexpand.ui.components.AppSlider
+import io.github.kvmy666.autoexpand.ui.components.AppText
+import io.github.kvmy666.autoexpand.ui.components.AppTextField
+import io.github.kvmy666.autoexpand.ui.components.Chevron
+import io.github.kvmy666.autoexpand.ui.components.Hairline
+import io.github.kvmy666.autoexpand.ui.theme.AppTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,9 +52,6 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateListOf
@@ -206,30 +206,37 @@ internal fun ZonesTab(
     }
 
     if (appPickerFor != null) {
-        AlertDialog(
-            onDismissRequest = { appPickerFor = null },
-            title = { Text("Pick an App") },
-            text = {
-                LazyColumn {
+        AppDialog(
+            title = "Pick an App",
+            onDismiss = { appPickerFor = null },
+            dismissLabel = "Cancel",
+        ) {
+            if (appList.isEmpty()) {
+                AppText(
+                    text = "Loading…",
+                    style = AppTheme.type.bodySmall,
+                    color = AppTheme.colors.muted,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                     items(appList) { app ->
-                        Text(
-                            text = "${app.name}\n${app.pkg}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val key = appPickerFor ?: return@clickable
+                        Column {
+                            AppRow(
+                                title = app.name,
+                                description = app.pkg,
+                                onClick = {
+                                    val key = appPickerFor ?: return@AppRow
                                     onActionChange(key, "open_app", app.pkg)
                                     appPickerFor = null
-                                }
-                                .padding(vertical = 8.dp, horizontal = 4.dp)
-                        )
+                                },
+                            )
+                            Hairline()
+                        }
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { appPickerFor = null }) { Text("Cancel") } }
-        )
+            }
+        }
     }
 
     // Shortcut picker ─────────────────────────────────────────────────────────
@@ -377,98 +384,91 @@ internal fun ZonesTab(
         val filteredShortcuts = if (shortcutSearch.isBlank()) shortcutList
             else shortcutList.filter { it.label.contains(shortcutSearch, ignoreCase = true) }
 
-        AlertDialog(
-            onDismissRequest = { shortcutPickerFor = null; shortcutSearch = "" },
-            title = { Text("Pick an Anywhere Shortcut") },
-            text = {
-                Column {
-                    if (!shortcutsLoaded) {
-                        // Loading
-                        Box(modifier = Modifier.fillMaxWidth().padding(24.dp),
-                            contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
-                        }
-                    } else if (shortcutTimedOut) {
-                        Text(
-                            "Could not read Anywhere data. Make sure Anywhere is installed and has been opened at least once.",
-                            modifier = Modifier.padding(8.dp),
-                            style = MaterialTheme.typography.bodyMedium
+        AppDialog(
+            title = "Pick an Anywhere Shortcut",
+            onDismiss = { shortcutPickerFor = null; shortcutSearch = "" },
+            dismissLabel = "Cancel",
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                if (!shortcutsLoaded) {
+                    // Loading
+                    Box(modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        contentAlignment = Alignment.Center) {
+                        AppText(
+                            text = "Loading…",
+                            style = AppTheme.type.bodySmall,
+                            color = AppTheme.colors.muted,
                         )
-                    } else if (shortcutList.isEmpty()) {
-                        val anywhereInstalled = remember {
-                            try { context.packageManager.getPackageInfo("com.absinthe.anywhere_", 0); true }
-                            catch (_: Exception) { false }
-                        }
-                        Text(
-                            if (anywhereInstalled)
-                                "No cards in Anywhere yet. Create a card in Anywhere first, then come back here."
-                            else
-                                "Anywhere is not installed. Install it from the \"Power up with Anywhere\" card.",
-                            modifier = Modifier.padding(8.dp),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    } else {
-                        OutlinedTextField(
-                            value = shortcutSearch,
-                            onValueChange = { shortcutSearch = it },
-                            label = { Text("Search") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                        )
-                        LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
-                            items(filteredShortcuts) { sc ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            val actionPrefKey = shortcutPickerFor ?: return@clickable
-                                            val shortcutPrefKey = actionPrefKey.replace("_action", "_shortcut")
-                                            onActionChange(actionPrefKey, "launch_shortcut", null)
-                                            // Store pkg::id::label so bound row can show card name
-                                            onShortcutChange(shortcutPrefKey,
-                                                "${sc.packageName}::${sc.shortcutId}::${sc.label}")
-                                            shortcutPickerFor = null
-                                            shortcutSearch = ""
-                                        }
-                                        .padding(vertical = 8.dp, horizontal = 4.dp)
-                                ) {
-                                    Text(
-                                        text = sc.label,
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    if (sc.appName.isNotBlank()) {
-                                        Text(
-                                            text = sc.appName,   // description stored in appName field
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                HorizontalDivider()
+                    }
+                } else if (shortcutTimedOut) {
+                    AppText(
+                        "Could not read Anywhere data. Make sure Anywhere is installed and has been opened at least once.",
+                        modifier = Modifier.padding(8.dp),
+                        style = AppTheme.type.bodySmall,
+                        color = AppTheme.colors.muted,
+                    )
+                } else if (shortcutList.isEmpty()) {
+                    val anywhereInstalled = remember {
+                        try { context.packageManager.getPackageInfo("com.absinthe.anywhere_", 0); true }
+                        catch (_: Exception) { false }
+                    }
+                    AppText(
+                        if (anywhereInstalled)
+                            "No cards in Anywhere yet. Create a card in Anywhere first, then come back here."
+                        else
+                            "Anywhere is not installed. Install it from the \"Power up with Anywhere\" card.",
+                        modifier = Modifier.padding(8.dp),
+                        style = AppTheme.type.bodySmall,
+                        color = AppTheme.colors.muted,
+                    )
+                } else {
+                    AppTextField(
+                        value = shortcutSearch,
+                        onValueChange = { shortcutSearch = it },
+                        label = "Search",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    )
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                        items(filteredShortcuts) { sc ->
+                            Column {
+                                AppRow(
+                                    title = sc.label,
+                                    description = sc.appName.ifBlank { null },
+                                    onClick = {
+                                        val actionPrefKey = shortcutPickerFor ?: return@AppRow
+                                        val shortcutPrefKey = actionPrefKey.replace("_action", "_shortcut")
+                                        onActionChange(actionPrefKey, "launch_shortcut", null)
+                                        // Store pkg::id::label so bound row can show card name
+                                        onShortcutChange(shortcutPrefKey,
+                                            "${sc.packageName}::${sc.shortcutId}::${sc.label}")
+                                        shortcutPickerFor = null
+                                        shortcutSearch = ""
+                                    },
+                                )
+                                Hairline()
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { shortcutPickerFor = null; shortcutSearch = "" }) { Text("Cancel") }
             }
-        )
+        }
     }
 
     // Introduction card ───────────────────────────────────────────────────────
-    VaultCard(modifier = Modifier.fillMaxWidth()) {
+    AppPanel {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Status Bar Zones", style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary)
-            Text(
+            AppText(
+                "Status Bar Zones",
+                style = AppTheme.type.headline,
+                color = AppTheme.colors.ink,
+            )
+            AppText(
                 "Trigger actions by tapping the empty space next to your camera cutout. " +
                 "Quick access to flashlight, ringer modes, and any system shortcut — " +
                 "without unlocking your phone or opening any app.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = AppTheme.type.bodySmall,
+                color = AppTheme.colors.muted,
             )
         }
     }
@@ -478,48 +478,57 @@ internal fun ZonesTab(
         try { context.packageManager.getPackageInfo("com.absinthe.anywhere_", 0); true }
         catch (_: Exception) { false }
     }
-    val anywhereGreen = Color(0xFF4CAF50)
-    VaultCard(modifier = Modifier.fillMaxWidth()) {
+    AppPanel {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Power up with Anywhere", style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = anywhereGreen)
-            Text(
+            AppText(
+                "Power up with Anywhere",
+                style = AppTheme.type.headline,
+                color = AppTheme.colors.ink,
+            )
+            AppText(
                 "Anywhere is a free, open-source app that lets you create shortcuts for almost any action " +
                 "on your phone — toggle VPN, run shell commands, launch hidden activities, and much more. " +
                 "Combined with Status Bar Zones, you can trigger any of these with a single tap.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = AppTheme.type.bodySmall,
+                color = AppTheme.colors.muted,
             )
             if (anywhereInstalled) {
-                Text("Anywhere is installed ✓",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = anywhereGreen)
+                AppText(
+                    "Anywhere is installed ✓",
+                    style = AppTheme.type.bodySmall,
+                    color = AppTheme.colors.ink,
+                )
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW,
-                                Uri.parse("https://github.com/zhaobozhen/Anywhere-/releases/tag/2.5.5"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    }) {
-                        Text("Download APK ↗")
-                    }
-                    Button(onClick = {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/zhaobozhen/Anywhere-"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    }) {
-                        Text("GitHub ↗")
-                    }
+                    AppButton(
+                        label = "Download APK ↗",
+                        onClick = {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW,
+                                    Uri.parse("https://github.com/zhaobozhen/Anywhere-/releases/tag/2.5.5"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        },
+                        variant = AppButtonVariant.Outline,
+                    )
+                    AppButton(
+                        label = "GitHub ↗",
+                        onClick = {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/zhaobozhen/Anywhere-"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        },
+                        variant = AppButtonVariant.Outline,
+                    )
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("How to create your first shortcut:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface)
+                AppText(
+                    "How to create your first shortcut:",
+                    style = AppTheme.type.bodySmall,
+                    color = AppTheme.colors.muted,
+                )
                 val steps = listOf(
                     "Open Anywhere → tap the green + button",
                     "Pick a card type: App (Activity), URL Scheme, Shell, Broadcast, etc.",
@@ -531,17 +540,17 @@ internal fun ZonesTab(
                     "Tap the zone to trigger the card — no home screen shortcut needed",
                 )
                 steps.forEachIndexed { i, step ->
-                    Text(
+                    AppText(
                         text = "${i + 1}. $step",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = AppTheme.type.bodySmall,
+                        color = AppTheme.colors.muted,
                         modifier = Modifier.padding(start = 8.dp)
                     )
                 }
-                Text(
+                AppText(
                     "Done — tap the zone to trigger your shortcut.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = anywhereGreen,
+                    style = AppTheme.type.bodySmall,
+                    color = AppTheme.colors.ink,
                     modifier = Modifier.padding(start = 8.dp, top = 4.dp)
                 )
             }
@@ -549,7 +558,7 @@ internal fun ZonesTab(
     }
 
     // Master toggle + size adjust card ────────────────────────────────────────
-    VaultCard(modifier = Modifier.fillMaxWidth()) {
+    AppPanel {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             SectionLabel("Status Bar Zones", accent = true)
             ToggleRow(
@@ -558,53 +567,57 @@ internal fun ZonesTab(
                 checked = zonesEnabled,
                 onCheckedChange = onEnabledChange
             )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            Hairline(modifier = Modifier.padding(horizontal = 16.dp))
 
             if (!zonesPreviewActive) {
-                Row(
+                AppText(
+                    "Live colored overlay preview on status bar",
+                    style = AppTheme.type.bodySmall,
+                    color = AppTheme.colors.muted,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                AppButton(
+                    label = "Adjust Zone Sizes",
+                    onClick = { onPreviewActiveChange(true) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onPreviewActiveChange(true) }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("Adjust Zone Sizes", style = MaterialTheme.typography.bodyLarge)
-                        Text("Live colored overlay preview on status bar",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text("▶", color = MaterialTheme.colorScheme.primary)
-                }
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    variant = AppButtonVariant.Outline,
+                )
             } else {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("Left zone: $zonesLeftPct%",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Color(0xFF0078FF))
-                    Slider(
+                    AppText(
+                        "Left zone: $zonesLeftPct%",
+                        style = AppTheme.type.body,
+                        color = AppTheme.colors.ink,
+                    )
+                    AppSlider(
                         value = zonesLeftPct.toFloat(),
                         onValueChange = { onLeftPctChange(it.toInt().coerceIn(10, 50)) },
                         onValueChangeFinished = {},
                         valueRange = 10f..50f,
                         steps = 39
                     )
-                    Text("Right zone: $zonesRightPct%",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Color(0xFF00BE64))
-                    Slider(
+                    AppText(
+                        "Right zone: $zonesRightPct%",
+                        style = AppTheme.type.body,
+                        color = AppTheme.colors.ink,
+                    )
+                    AppSlider(
                         value = zonesRightPct.toFloat(),
                         onValueChange = { onRightPctChange(it.toInt().coerceIn(10, 50)) },
                         onValueChangeFinished = {},
                         valueRange = 10f..50f,
                         steps = 39
                     )
-                    Button(onClick = onPreviewDone, modifier = Modifier.fillMaxWidth()) {
-                        Text("Done — Save Sizes")
-                    }
+                    AppButton(
+                        label = "Done — Save Sizes",
+                        onClick = onPreviewDone,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -638,7 +651,7 @@ internal fun ZonesTab(
     var hapticEnabled by remember {
         mutableStateOf(prefs.getString("zones_haptic_enabled", "1") == "1")
     }
-    SettingsCard(modifier = Modifier.fillMaxWidth()) {
+    AppPanel {
         ToggleRow(
             title = "Haptic Feedback",
             description = "Vibrate when a zone action fires",
@@ -667,7 +680,7 @@ internal fun ZoneSideCard(
     onPickApp: (prefKey: String) -> Unit,
     onPickShortcut: (prefKey: String) -> Unit,
 ) {
-    VaultCard(modifier = Modifier.fillMaxWidth()) {
+    AppPanel {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             SectionLabel(sideLabel, accent = true)
 
@@ -696,7 +709,7 @@ internal fun ZoneSideCard(
                     }
                 )
                 if (idx < gestures.size - 1) {
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    Hairline(modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
             Spacer(modifier = Modifier.padding(bottom = 4.dp))
@@ -715,14 +728,16 @@ internal fun ActionDropdownRow(
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
 
+    val colors = AppTheme.colors
+
     // Build the right-side display text
     val displayText: String
-    val displayColor: androidx.compose.ui.graphics.Color
+    val displayColor: Color
 
     if (currentKey == "launch_shortcut") {
         if (shortcutData.isBlank()) {
             displayText = "Anywhere — Launch Shortcut..."
-            displayColor = Color(0xFF4CAF50)
+            displayColor = colors.ink
         } else {
             val parts = shortcutData.split("::", limit = 3)
             val pkg   = parts.getOrElse(0) { "" }
@@ -734,56 +749,78 @@ internal fun ActionDropdownRow(
             }
             if (pkgInstalled) {
                 displayText = "Anywhere — ${lbl.ifBlank { sid }}"
-                displayColor = Color(0xFF4CAF50)
+                displayColor = colors.ink
             } else {
                 displayText = "Card unavailable — re-bind"
-                displayColor = MaterialTheme.colorScheme.error
+                displayColor = colors.faint
             }
         }
     } else {
         val baseName = ZoneAction.ALL.firstOrNull { it.first == currentKey }?.second ?: "No Action"
         val appLabel = if (currentKey == "open_app" && appPkg.isNotBlank()) " ($appPkg)" else ""
         displayText = baseName + appLabel
-        displayColor = MaterialTheme.colorScheme.onSurfaceVariant
+        displayColor = colors.muted
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { expanded = true }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(0.4f))
+        AppText(
+            label,
+            style = AppTheme.type.body,
+            color = colors.ink,
+            modifier = Modifier.weight(0.42f),
+        )
         Row(
-            modifier = Modifier.weight(0.6f),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.weight(0.58f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
+            AppText(
                 text = displayText,
-                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+                style = AppTheme.type.bodySmall,
                 color = displayColor,
-                maxLines = 1
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("▼", style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Chevron()
         }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
+    }
+
+    if (expanded) {
+        AppDialog(
+            title = "Choose an action",
+            onDismiss = { expanded = false },
+            dismissLabel = "Cancel",
         ) {
-            ZoneAction.ALL.forEach { (key, name) ->
-                DropdownMenuItem(
-                    text = {
-                        Text(name,
-                            color = if (key == "launch_shortcut") Color(0xFF4CAF50)
-                                    else Color.Unspecified)
-                    },
-                    onClick = { expanded = false; onSelect(key) }
-                )
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                items(ZoneAction.ALL) { action ->
+                    val key = action.first
+                    val name = action.second
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { expanded = false; onSelect(key) }
+                                .padding(vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppText(
+                                text = name,
+                                style = AppTheme.type.body,
+                                color = if (key == currentKey) colors.ink else colors.muted,
+                            )
+                        }
+                        Hairline()
+                    }
+                }
             }
         }
     }
