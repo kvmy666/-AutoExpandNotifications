@@ -22,6 +22,12 @@ val relayUrl = (project.findProperty("RELAY_URL") as String?)
 val relayKey = (project.findProperty("RELAY_KEY") as String?)
     ?: System.getenv("RELAY_KEY").orEmpty()
 
+// Vendor-static probe (TASK MATRIX1): only when the caller supplies a decoded corpus does the
+// test JVM receive it. dex2jar output has no StackMapTable, so that probe run needs the legacy
+// verifier off; the normal gate passes no property, skips the probe test, and is unchanged.
+val vendorProbeDir = (project.findProperty("aeVendorProbeDir") as String?).orEmpty()
+val vendorProbeOut = (project.findProperty("aeVendorProbeOut") as String?).orEmpty()
+
 android {
     namespace = "io.github.kvmy666.autoexpand"
     compileSdk = 36
@@ -104,6 +110,15 @@ android {
                 it.systemProperty("roborazzi.test.record", "true")
                 it.maxHeapSize = "1536m"
                 it.maxParallelForks = 1
+                if (vendorProbeDir.isNotEmpty()) {
+                    it.systemProperty("ae.vendor.probe.dir", vendorProbeDir)
+                    it.systemProperty("ae.vendor.probe.out", vendorProbeOut)
+                    it.jvmArgs("-Xverify:none")
+                } else {
+                    // The probe needs a machine-local vendor corpus; keep it out of the
+                    // normal suite so the gate stays at its 310-test baseline.
+                    it.filter.excludeTestsMatching("*VendorProbeTest*")
+                }
             }
         }
     }
