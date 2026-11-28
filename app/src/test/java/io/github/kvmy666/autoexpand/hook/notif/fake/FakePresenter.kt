@@ -1,5 +1,7 @@
 package io.github.kvmy666.autoexpand.hook.notif.fake
 
+import io.github.kvmy666.autoexpand.hook.notif.systemui.HudWriteScope
+
 /**
  * `StatusBarNotificationPresenter.onExpandClicked`.
  *
@@ -17,6 +19,10 @@ class FakePresenter(private val headsUpManager: FakeHeadsUpManager) {
     val calls = mutableListOf<Pair<String, Boolean>>()
 
     fun onExpandClicked(entry: FakeEntry, z: Boolean) {
+        // Mirrors the production `installPresenterSuppression` hook: inside HudWriteScope the
+        // call is dropped (param.result = null) before it reaches the heads-up manager, so it
+        // neither records nor cancels auto-removal. A real user tap runs at depth 0.
+        if (HudWriteScope.isSuppressed()) return
         calls += entry.key to z
         headsUpManager.setExpanded(entry, z)
     }

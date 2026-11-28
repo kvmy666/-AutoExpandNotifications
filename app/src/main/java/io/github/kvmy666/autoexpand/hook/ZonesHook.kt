@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import android.view.MotionEvent
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.kvmy666.autoexpand.ActionDispatcher
@@ -204,37 +203,32 @@ class ZonesHook(private val prefs: PrefsBridge) {
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
         // Hook WindowManagerImpl.addView to intercept STATUS_BAR window creation —
         // avoids depending on OEM-specific class names like OplusPhoneStatusBarView.
-        try {
-            XposedHelpers.findAndHookMethod(
-                "android.view.WindowManagerImpl", lpparam.classLoader,
-                "addView",
-                android.view.View::class.java,
-                android.view.ViewGroup.LayoutParams::class.java,
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        try {
-                            val view   = param.args[0] as? android.view.View ?: return
-                            val lp     = param.args[1] as? android.view.WindowManager.LayoutParams ?: return
-                            if (lp.type != android.view.WindowManager.LayoutParams.TYPE_STATUS_BAR) return
+        val addView = SafeHooks.findAndHookMethod(
+            "ZonesHook.addView",
+            "android.view.WindowManagerImpl", lpparam.classLoader,
+            "addView",
+            android.view.View::class.java,
+            android.view.ViewGroup.LayoutParams::class.java,
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    SafeHooks.run("ZonesHook.addView", "after") {
+                        val view   = param.args[0] as? android.view.View ?: return
+                        val lp     = param.args[1] as? android.view.WindowManager.LayoutParams ?: return
+                        if (lp.type != android.view.WindowManager.LayoutParams.TYPE_STATUS_BAR) return
 
-                            Log.d("Zones", "STATUS_BAR view attached: ${view.javaClass.name}")
-                            statusBarView = view
-                            val ctx = view.context ?: prefs.appContext ?: return
-                            view.setOnTouchListener { v, ev ->
-                                try { handleZoneTouch(ev, v, ctx) } catch (t: Throwable) { Log.e("Zones", "touch: $t") }
-                                false // don't consume — status bar swipe still works
-                            }
-                            Log.d("Zones", "zone OnTouchListener installed on status bar")
-                        } catch (t: Throwable) {
-                            Log.e("Zones", "addView hook error: $t")
+                        Log.d("Zones", "STATUS_BAR view attached: ${view.javaClass.name}")
+                        statusBarView = view
+                        val ctx = view.context ?: prefs.appContext ?: return
+                        view.setOnTouchListener { v, ev ->
+                            try { handleZoneTouch(ev, v, ctx) } catch (t: Throwable) { Log.e("Zones", "touch: $t") }
+                            false // don't consume — status bar swipe still works
                         }
+                        Log.d("Zones", "zone OnTouchListener installed on status bar")
                     }
                 }
-            )
-            Log.d("Zones", "WindowManagerImpl.addView hook installed")
-        } catch (e: Throwable) {
-            Log.e("Zones", "WindowManagerImpl.addView hook failed: $e")
-        }
+            }
+        )
+        if (addView != null) Log.d("Zones", "WindowManagerImpl.addView hook installed")
 
         // Also try direct class name hook as secondary path
         val candidates = listOf(
@@ -243,67 +237,65 @@ class ZonesHook(private val prefs: PrefsBridge) {
             "com.android.systemui.statusbar.phone.StatusBarRootView"
         )
         for (cls in candidates) {
-            try {
-                XposedHelpers.findAndHookMethod(
-                    cls, lpparam.classLoader,
-                    "dispatchTouchEvent", MotionEvent::class.java,
-                    object : XC_MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam) {
-                            try {
-                                val ev   = param.args[0] as MotionEvent
-                                val view = param.thisObject as android.view.View
-                                val ctx  = view.context ?: prefs.appContext ?: return
-                                handleZoneTouch(ev, view, ctx)
-                            } catch (t: Throwable) {
-                                Log.e("Zones", "dispatchTouchEvent hook: $t")
-                            }
-                        }
-                    }
-                )
-                Log.d("Zones", "zone dispatchTouchEvent hook installed on $cls")
-                break
-            } catch (_: Throwable) {
-                Log.d("Zones", "zone hook skip $cls")
-            }
-        }
-
-        // Fallback: dynamically hook dispatchTouchEvent on the discovered STATUS_BAR view class
-        try {
-            XposedHelpers.findAndHookMethod(
-                "android.view.WindowManagerImpl", lpparam.classLoader,
-                "addView",
-                android.view.View::class.java,
-                android.view.ViewGroup.LayoutParams::class.java,
+            val hooked = SafeHooks.findAndHookMethod(
+                "ZonesHook.dispatchTouchEvent", cls, lpparam.classLoader,
+                "dispatchTouchEvent", MotionEvent::class.java,
                 object : XC_MethodHook() {
-                    private var hooked = false
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        if (hooked) return
-                        try {
-                            val view = param.args[0] as? android.view.View ?: return
-                            val lp   = param.args[1] as? android.view.WindowManager.LayoutParams ?: return
-                            if (lp.type != android.view.WindowManager.LayoutParams.TYPE_STATUS_BAR) return
-                            val cls  = view.javaClass
-                            // Hook dispatchTouchEvent on the actual runtime class
-                            val method = cls.getMethod("dispatchTouchEvent", MotionEvent::class.java)
-                            XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                                override fun beforeHookedMethod(param2: MethodHookParam) {
-                                    try {
-                                        val ev   = param2.args[0] as MotionEvent
-                                        val view2 = param2.thisObject as android.view.View
-                                        val ctx2  = view2.context ?: prefs.appContext ?: return
-                                        handleZoneTouch(ev, view2, ctx2)
-                                    } catch (t: Throwable) { Log.e("Zones", "dynamic hook: $t") }
-                                }
-                            })
-                            hooked = true
-                            Log.d("Zones", "dynamic dispatchTouchEvent hook installed on ${cls.name}")
-                        } catch (t: Throwable) {
-                            Log.e("Zones", "dynamic hook setup: $t")
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        SafeHooks.run("ZonesHook.dispatchTouchEvent", "before") {
+                            val ev   = param.args[0] as MotionEvent
+                            val view = param.thisObject as android.view.View
+                            val ctx  = view.context ?: prefs.appContext ?: return
+                            handleZoneTouch(ev, view, ctx)
                         }
                     }
                 }
             )
-        } catch (_: Throwable) {}
+            if (hooked != null) {
+                Log.d("Zones", "zone dispatchTouchEvent hook installed on $cls")
+                break
+            }
+            Log.d("Zones", "zone hook skip $cls")
+        }
+
+        // Fallback: dynamically hook dispatchTouchEvent on the discovered STATUS_BAR view class
+        SafeHooks.findAndHookMethod(
+            "ZonesHook.addViewFallback",
+            "android.view.WindowManagerImpl", lpparam.classLoader,
+            "addView",
+            android.view.View::class.java,
+            android.view.ViewGroup.LayoutParams::class.java,
+            object : XC_MethodHook() {
+                private var hooked = false
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    SafeHooks.run("ZonesHook.addViewFallback", "after") {
+                        if (hooked) return
+                        val view = param.args[0] as? android.view.View ?: return
+                        val lp   = param.args[1] as? android.view.WindowManager.LayoutParams ?: return
+                        if (lp.type != android.view.WindowManager.LayoutParams.TYPE_STATUS_BAR) return
+                        val cls  = view.javaClass
+                        // Hook dispatchTouchEvent on the actual runtime class
+                        val method = cls.getMethod("dispatchTouchEvent", MotionEvent::class.java)
+                        val dynamic = SafeHooks.hookMethod(
+                            "ZonesHook.dynamicDispatchTouchEvent", method,
+                            object : XC_MethodHook() {
+                                override fun beforeHookedMethod(param2: MethodHookParam) {
+                                    SafeHooks.run("ZonesHook.dynamicDispatchTouchEvent", "before") {
+                                        val ev   = param2.args[0] as MotionEvent
+                                        val view2 = param2.thisObject as android.view.View
+                                        val ctx2  = view2.context ?: prefs.appContext ?: return
+                                        handleZoneTouch(ev, view2, ctx2)
+                                    }
+                                }
+                            }
+                        )
+                        if (dynamic == null) return
+                        hooked = true
+                        Log.d("Zones", "dynamic dispatchTouchEvent hook installed on ${cls.name}")
+                    }
+                }
+            }
+        )
     }
 
     fun registerReceiver(app: android.app.Application) {

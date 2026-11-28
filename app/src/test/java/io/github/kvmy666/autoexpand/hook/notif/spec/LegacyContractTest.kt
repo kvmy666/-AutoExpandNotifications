@@ -108,18 +108,6 @@ class LegacyContractTest : EngineContractTest({ LegacyEngineModel() }) {
         assertH16SwipeTogglesWithoutLaunch()
     }
 
-    /** PL-42/44 — Auto is the absent-pref answer; the legacy boolean migrates. */
-    @Test
-    fun `CT-X1 engine selection resolves auto and legacy`() {
-        assertX1EngineAutoResolves()
-    }
-
-    /** PL-43 — an explicit mode always wins (the process cache is source-verified only). */
-    @Test
-    fun `CT-X3 engine selection is stable and explicit`() {
-        assertX3EngineSelectionIsStable()
-    }
-
     /** PL-45 — one observability layer: every event names its reason. */
     @Test
     fun `CT-X5 every event is observable`() {
@@ -130,12 +118,6 @@ class LegacyContractTest : EngineContractTest({ LegacyEngineModel() }) {
     @Test
     fun `CT-X10 one writer per property and every event has a reason`() {
         assertX10EveryEventIsObservableAndSingleWriter()
-    }
-
-    /** PL-27/30 — both engines install, one is the effective writer. */
-    @Test
-    fun `CT-X9 one active writer per surface`() {
-        assertX9OneActiveWriterPerSurface()
     }
 
     /** D2 / D3 — the silent and conversation rows share the single shade contract. */

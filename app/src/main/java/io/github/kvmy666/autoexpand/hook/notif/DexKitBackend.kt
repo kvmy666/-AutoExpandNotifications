@@ -109,7 +109,9 @@ internal object DexKitBackend {
             nativeLoaded = true
             Log.i(TAG, "resolver dexkit: native library loaded from process path")
             return true
-        } catch (_: Throwable) { /* fall through */ }
+        } catch (t: Throwable) {
+            Log.d(TAG, "resolver dexkit: process-path load failed (${t.javaClass.simpleName})")
+        }
 
         val ctx = context ?: return false
         val info = try {
@@ -137,7 +139,9 @@ internal object DexKitBackend {
                 nativeLoaded = true
                 Log.i(TAG, "resolver dexkit: native library loaded from APK ($abi)")
                 return true
-            } catch (_: Throwable) { /* try next ABI */ }
+            } catch (t: Throwable) {
+                Log.d(TAG, "resolver dexkit: APK load failed for $abi (${t.javaClass.simpleName})")
+            }
         }
 
         Log.e(TAG, "resolver dexkit: $NATIVE_LIB not found in ${info.nativeLibraryDir} or APK")

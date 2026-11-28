@@ -3,14 +3,14 @@ package io.github.kvmy666.autoexpand
 import android.util.Log
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.kvmy666.autoexpand.hook.GlobalSearchHook
+import io.github.kvmy666.autoexpand.hook.HudSwipeToggle
 import io.github.kvmy666.autoexpand.hook.KeepScreenOnController
+import io.github.kvmy666.autoexpand.hook.MaxLinesClamp
 import io.github.kvmy666.autoexpand.hook.NotifProbe
-import io.github.kvmy666.autoexpand.hook.NotificationExpander
-import io.github.kvmy666.autoexpand.hook.notif.EngineSelection
-import io.github.kvmy666.autoexpand.hook.notif.NotifEngineV2
+import io.github.kvmy666.autoexpand.hook.SafeHooks
+import io.github.kvmy666.autoexpand.hook.notif.NotifHooks
 import io.github.kvmy666.autoexpand.hook.PrefsBridge
 import io.github.kvmy666.autoexpand.hook.SystemColorHook
 import io.github.kvmy666.autoexpand.hook.ZonesHook
@@ -32,14 +32,17 @@ class MainHook : IXposedHookLoadPackage {
     /** OxygenOS "Custom color" fix — mirrors the custom palette into the OEM type accent. */
     private val systemColor = SystemColorHook(prefs)
 
-    /** All notification expand/collapse behavior + the SystemUI notification hooks. */
-    private val notif = NotificationExpander(prefs)
+    /** The one adaptive notification engine: adapter + thin hooks, installed once. */
+    private val notif = NotifHooks(prefs)
 
-    /** Read-only diagnostic probe; inert unless notif_probe_enabled is ON. */
+    /** Swipe-down on a banner toggles it through the engine; the app is never launched. */
+    private val hudSwipe = HudSwipeToggle(prefs) { row -> notif.onSwipe(row) }
+
+    /** Messaging body line clamp, independent of the expand engine. */
+    private val maxLines = MaxLinesClamp(prefs)
+
+    /** Read-only diagnostic probe; installed only when `notif_probe_enabled` is ON. */
     private val notifProbe = NotifProbe(prefs)
-
-    /** Shade + lock-screen engine v2; installs only when notif_engine_v2 is ON. */
-    private val notifV2 = NotifEngineV2(prefs)
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         // Top-level safety net: any uncaught throwable must NOT propagate
@@ -72,86 +75,90 @@ class MainHook : IXposedHookLoadPackage {
         // =====================================================
         // Capture SystemUI context + write module-active marker
         // =====================================================
-        try {
-            XposedHelpers.findAndHookMethod(
-                "android.app.Application", lpparam.classLoader,
-                "onCreate",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        try {
-                            val app = param.thisObject as android.app.Application
-                            prefs.appContext = app
-                            Log.d("Snapper", "DIAG: SystemUI hook init — appContext captured, pkg=${app.packageName}")
-                            prefs.loadFilePrefs()
-                            prefs.startFileObserver()
-                            prefs.startHeartbeatThread()
-                            // Answer the app's liveness ping — permission-free cross-ROM signal.
-                            try { prefs.registerPingReceiver(app) } catch (_: Throwable) {}
-                            // Only now are prefs actually readable, so this is the earliest
-                            // point the engine choice can be trusted. Still well before any
-                            // notification row exists.
-                            try {
-                                if (EngineSelection.isV2(prefs)) notifV2.install(lpparam)
-                            } catch (t: Throwable) {
-                                Log.e("AutoExpand", "notif engine v2 init failed: $t")
-                            }
-                            zones.registerReceiver(app)
-                            keepScreenOn.registerPrefReceiver(app)
-                            // Apply keep-screen-on from the persisted pref (default OFF).
-                            keepScreenOn.apply(prefs.isOptInEnabled("keep_screen_on_enabled"))
-                            // OxygenOS "Custom color" fix (opt-in, default OFF).
-                            try { systemColor.install(app) } catch (t: Throwable) {
-                                Log.e("AutoExpand", "system color fix init failed: $t")
-                            }
-                            // Legacy: write Settings.Global marker for OnePlus backward compat
-                            try {
-                                android.provider.Settings.Global.putString(
-                                    app.contentResolver, "autoexpand_active",
-                                    System.currentTimeMillis().toString()
-                                )
-                            } catch (_: Throwable) {}
-                        } catch (e: Throwable) {
-                            Log.d("Snapper", "DIAG: SystemUI hook init FAILED: $e")
+        SafeHooks.findAndHookMethod(
+            "MainHook.Application.onCreate",
+            "android.app.Application", lpparam.classLoader,
+            "onCreate",
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    SafeHooks.run("MainHook.Application.onCreate", "after") {
+                        val app = param.thisObject as android.app.Application
+                        prefs.appContext = app
+                        Log.d("Snapper", "DIAG: SystemUI hook init — appContext captured, pkg=${app.packageName}")
+                        prefs.loadFilePrefs()
+                        prefs.startFileObserver()
+                        prefs.startHeartbeatThread()
+                        // Answer the app's liveness ping — permission-free cross-ROM signal.
+                        SafeHooks.install("MainHook.registerPingReceiver") {
+                            prefs.registerPingReceiver(app)
                         }
-                        try { prefs.reloadIfStale() } catch (_: Throwable) {}
+                        // Only now are prefs actually readable, so this is the earliest
+                        // point the engine can refresh its preference snapshot and context.
+                        try {
+                            notif.onPrefsReady()
+                        } catch (t: Throwable) {
+                            Log.e("AutoExpand", "notif prefs refresh failed: $t")
+                        }
+                        // The probe hooks onLayout and is opt-in: consulting a pref on every
+                        // layout costs more than it is worth when the user never enables it.
+                        SafeHooks.install("notifProbe.install") {
+                            if (prefs.isOptInEnabled("notif_probe_enabled")) {
+                                notifProbe.install(lpparam)
+                            } else {
+                                Log.d("AENotifProbe", "probe off — not installed")
+                            }
+                        }
+                        zones.registerReceiver(app)
+                        SafeHooks.install("keepScreenOn.registerPrefReceiver") {
+                            keepScreenOn.registerPrefReceiver(app)
+                        }
+                        // Apply keep-screen-on from the persisted pref (default OFF).
+                        SafeHooks.install("keepScreenOn.apply") {
+                            keepScreenOn.apply(prefs.isOptInEnabled("keep_screen_on_enabled"))
+                        }
+                        // OxygenOS "Custom color" fix (opt-in, default OFF).
+                        SafeHooks.install("systemColor.install") { systemColor.install(app) }
+                        // Legacy: write Settings.Global marker for OnePlus backward compat
+                        SafeHooks.install("MainHook.settingsMarker") {
+                            android.provider.Settings.Global.putString(
+                                app.contentResolver, "autoexpand_active",
+                                System.currentTimeMillis().toString()
+                            )
+                        }
+                        SafeHooks.install("MainHook.reloadIfStale") { prefs.reloadIfStale() }
                     }
                 }
-            )
-        } catch (_: Throwable) {}
+            }
+        )
 
-        // Notification expand/collapse hooks (single + grouped, shade/LS/heads-up).
-        // Heads-up and swipe-to-toggle always come from here; the shade/lock-screen drivers
-        // inside it stand down when v2 is enabled.
+        // The one notification engine (shade/LS/groups/HUD) plus its two separate features:
+        // the swipe toggle and the messaging line clamp. All are installed once here; the engine
+        // refreshes its prefs from the Application.onCreate hook above.
         notif.install(lpparam)
-
-        // Engine v2 is installed from the Application.onCreate hook instead, because the pref
-        // that selects it is only readable once prefs.loadFilePrefs() has run.
-
-        // Read-only state probe. Installed always, active only when the pref is ON.
-        try { notifProbe.install(lpparam) } catch (t: Throwable) {
-            Log.e("AutoExpand", "notif probe init failed: $t")
-        }
+        SafeHooks.install("hudSwipe.install") { hudSwipe.install(lpparam) }
+        SafeHooks.install("maxLines.install") { maxLines.install(lpparam) }
 
         // =====================================================
         // BACK GESTURE HAPTIC
         // =====================================================
 
-        try {
-            XposedHelpers.findAndHookMethod(
-                "com.oplus.systemui.navigationbar.gesture.VibrationHelper", lpparam.classLoader,
-                "doVibrateCustomized",
-                android.content.Context::class.java,
-                Int::class.javaPrimitiveType,
-                Boolean::class.javaPrimitiveType,
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
+        SafeHooks.findAndHookMethod(
+            "MainHook.VibrationHelper.doVibrateCustomized",
+            "com.oplus.systemui.navigationbar.gesture.VibrationHelper", lpparam.classLoader,
+            "doVibrateCustomized",
+            android.content.Context::class.java,
+            Int::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+            object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    SafeHooks.run("MainHook.VibrationHelper.doVibrateCustomized", "before") {
                         if (!prefs.isFeatureEnabled("disable_back_haptic_enabled")) return
                         param.result = null
                     }
                 }
-            )
-        } catch (_: Throwable) {}
+            }
+        )
 
-        zones.install(lpparam)
+        SafeHooks.install("zones.install") { zones.install(lpparam) }
     }
 }
