@@ -1,6 +1,6 @@
 # Testing — JVM gates, device kit, self-test
 
-Code: `c223aab` on `merge/rc1`. JVM totals below are the actual XML aggregate at that commit.
+Code: `54cbfc8` on `merge/rc1`. JVM totals below are the actual XML aggregate at that commit.
 Device commands are read-only unless a brief explicitly allows a post; nothing here was re-run on
 hardware for this document.
 
@@ -18,13 +18,13 @@ flock /tmp/autoexpand-gradle.lock ./gradlew --max-workers=2 \
 flock /tmp/autoexpand-gradle.lock ./gradlew --stop
 ```
 
-Expected at `c223aab` (35 XML files in `app/build/test-results/testDebugUnitTest/`):
+Expected at `54cbfc8` (35 XML files in `app/build/test-results/testDebugUnitTest/`):
 
 | tests | failures | errors | skipped |
 |---:|---:|---:|---:|
-| **309** | **0** | **0** | **4** |
+| **310** | **0** | **0** | **4** |
 
-Static gates, all clean at `c223aab`:
+Static gates, all clean at `54cbfc8`:
 
 ```bash
 git diff --check
@@ -139,7 +139,7 @@ The two `hud-update` fixtures are derived from the sanitized R7 capture
 
 Log-volume rule: the R7 capture is 1989 lines with **1988 `AENotif` messages** for ~75 s. The two
 noisy rewrite lines were 598 each, and `shade-expanded(false)`/`shade-summary(false)` repeated every
-render. At `c223aab`, `HotPathLog` keeps the first line per label + key + state, counts repeats, and
+render. At `54cbfc8`, `HotPathLog` keeps the first line per label + key + state, counts repeats, and
 prints `repeats=<n>` only on the next state-change line; the duplicate adapter `shade rewrite` line
 is removed (`app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/HotPathLog.kt:21-43`;
 `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/NotifHooks.kt:394-419`).

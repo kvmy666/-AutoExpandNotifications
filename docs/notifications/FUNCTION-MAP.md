@@ -1,6 +1,6 @@
 # Function map — installed hooks → core → writes
 
-Code: `c223aab` on `merge/rc1`. Every location below is a repo-relative path verified at that
+Code: `54cbfc8` on `merge/rc1`. Every location below is a repo-relative path verified at that
 commit. "observe-only" means the hook sends an event or sets local state but executes no
 `CoreWrite`.
 
@@ -29,7 +29,7 @@ commit. "observe-only" means the hook sends an event or sets local state but exe
 | `ExpandableNotificationRow.resetUserExpansion()` | after | `ResetUserExpansion(key)` | `onResetUserExpansion` | none — observe-only | `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/NotifHooks.kt:347-363`; `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/core/ExpandEngine.kt:831-844` |
 
 The three E1 names `applyCollapsed`, `applyExpanded`, `applyGroupExpanded` are deleted
-(`grep -rn 'applyCollapsed\|applyExpanded\|applyGroupExpanded' app/src/main` = 0 at `c223aab`).
+(`grep -rn 'applyCollapsed\|applyExpanded\|applyGroupExpanded' app/src/main` = 0 at `54cbfc8`).
 Their final replacements are `childFlow` (`app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/core/ExpandEngine.kt:455`),
 `singleFlow` (`:190`) and `summaryFlow` (`:273`).
 

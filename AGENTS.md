@@ -1,7 +1,7 @@
 # AutoExpand — Agent Notes
 
 Last updated: 2026-11-28 (device local time)
-Branch: `merge/rc1` · base: `f94ed22` · HEAD `c223aab` + this R7 docs commit (v4.0.0, versionCode 40000)
+Branch: `merge/rc1` · base: `f94ed22` · HEAD `54cbfc8` + this R7 docs commit (v4.0.0, versionCode 40000)
 Device: `192.168.100.245:6666` · CPH2747 · Android 16 / SDK 36
 Build: `CPH2747_16.0.9.400(EX01)` · SystemUI `16.99.12`
 

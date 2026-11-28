@@ -1,6 +1,6 @@
 # UI matrix and Duo field identities
 
-Code: `c223aab` on `merge/rc1`. The 15-row matrix is the REV1 review carried forward; no row gained
+Code: `54cbfc8` on `merge/rc1`. The 15-row matrix is the REV1 review carried forward; no row gained
 a new measurement after REV1. The Duo rows are third-party phone identities, not AutoExpand
 measurements.
 

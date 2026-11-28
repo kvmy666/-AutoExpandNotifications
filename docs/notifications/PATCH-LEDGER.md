@@ -1,13 +1,13 @@
 # Patch ledger — 53 legacy patches carried to the single engine
 
-Code: `c223aab` on `merge/rc1`. The ids and order are the R2 canonical ledger; the "what" text is
-condensed from the R2 ledger, and the locations are the final symbols at `c223aab`, not the R2/E1
+Code: `54cbfc8` on `merge/rc1`. The ids and order are the R2 canonical ledger; the "what" text is
+condensed from the R2 ledger, and the locations are the final symbols at `54cbfc8`, not the R2/E1
 paths.
 
-**53/53 rows carried; 96 locations verified at c223aab; 0 UNVERIFIED.**
+**53/53 rows carried; 96 locations verified at 54cbfc8; 0 UNVERIFIED.**
 
-Status legend: **JVM green** = covered by the 309-test suite (`309 / 0 failures / 0 errors /
-4 skipped`, 35 XML files) at `c223aab`; **static** = grep/path check, no JUnit; **device
+Status legend: **JVM green** = covered by the 310-test suite (`310 / 0 failures / 0 errors /
+4 skipped`, 35 XML files) at `54cbfc8`; **static** = grep/path check, no JUnit; **device
 PENDING** = not run at this commit. `KF-*` ids in `ExpandEngineContractTest` are the new-engine
 green twins; the four `LegacyKnownFailures` are skipped by default and are the legacy model, not
 live-engine failures (see `docs/notifications/TESTING.md`).
@@ -68,7 +68,7 @@ live-engine failures (see `docs/notifications/TESTING.md`).
 | PL-52 | dead `RowStateStore.forget` / `clear` | deleted — `RowStateStore.forget/clear`; `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/core/RowState.kt:18` `class RowState` | GATE-NO-DEAD + D19 — static / JVM green |
 | PL-53 | `applyGroupExpanded` arrow-open summary → group setter | `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/core/ExpandEngine.kt:400` `surface = CoreSurface.GROUP`; `:403` `value = true`; `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/systemui/SystemUiAdapter.kt:862` `setGroupExpanded` | CT-D4 — JVM green |
 
-## Static gates at c223aab
+## Static gates at 54cbfc8
 
 | gate | result |
 |---|---|

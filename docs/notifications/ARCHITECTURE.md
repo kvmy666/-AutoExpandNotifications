@@ -1,6 +1,6 @@
 # Notification architecture — RC1 single engine
 
-Code: `c223aab` on `merge/rc1` (RC1 base `b643d4c`; repo base `f94ed22`) · app 4.0.0 / 40000
+Code: `54cbfc8` on `merge/rc1` (RC1 base `b643d4c`; repo base `f94ed22`) · app 4.0.0 / 40000
 (`app/build.gradle.kts:33-34` — `versionCode = 40000` / `versionName = "4.0.0"`).
 
 Everything below describes the final code at that commit. Runtime evidence is
@@ -30,7 +30,7 @@ The install order is the only public path:
 `NotifHooks` is the only engine in the process and has no runtime selector, no second writer and
 no timer (`app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/NotifHooks.kt:18` —
 `The only notification engine in the process.`; `:20-22` — `each SystemUI call becomes exactly one [CoreEvent]`).
-Static check at `c223aab`: `grep -rnE 'EngineSelection|notif_engine_mode|notif_engine_v2|NotificationExpander|NotifEngineV2|RowApi|RowStateStore|Attribution' app/src/main` = 0.
+Static check at `54cbfc8`: `grep -rnE 'EngineSelection|notif_engine_mode|notif_engine_v2|NotificationExpander|NotifEngineV2|RowApi|RowStateStore|Attribution' app/src/main` = 0.
 
 Flow per event:
 
@@ -86,7 +86,7 @@ required non-blank (`app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/c
 
 Live member evidence is the R4 live-jadx table for `CPH2747_16.0.9.400(EX01)` / SystemUI
 `16.99.12`; the quotes below are the R4 verbatim lines, not new decompilation. The repo-side code
-column is verified at `c223aab`.
+column is verified at `54cbfc8`.
 
 | surface | write | live SystemUI member (R4 §HUD / §Capabilities) | repo code |
 |---|---|---|---|
@@ -186,7 +186,7 @@ Required at `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/systemui/
 R4's expected-live column marks every piece `yes` except `setMaxDisplayedLines` (declared by the
 framework `MessagingTextMessage`, not the SystemUI dex) and the `entryGetParent` / `entryKey` /
 `entrySbn` / `sbn*` groups; R4 marks those UNVERIFIED rather than present or absent. The runtime
-`caps` line at `c223aab` was not captured.
+`caps` line at `54cbfc8` was not captured.
 **Verified absent on this OxygenOS build:** `ExpandableNotificationRow.setExpandedWhenPinned(boolean)`
 (no declaration in the row dex; R4 §Capabilities) and `setMaxDisplayedLines` in the SystemUI dex
 (the framework `MessagingTextMessage` widget declares it). The absent pinned setter is deliberately
