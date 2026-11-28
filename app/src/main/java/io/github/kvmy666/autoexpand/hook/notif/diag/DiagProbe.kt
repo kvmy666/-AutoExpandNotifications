@@ -34,11 +34,12 @@ object DiagState {
             logEnabled = NotifLog.enabled,
             rootEntry = caps?.rootEntry?.state?.name ?: "MISSING",
         )
+        val boundByName = SafeHooks.boundSnapshot()
         val hookRows = SafeHooks.statSnapshot().map { row ->
             HookStatRow(
                 name = row.name,
                 phase = row.phase,
-                bound = SafeHooks.boundSnapshot()[row.name] ?: 0,
+                bound = boundByName[row.name] ?: 0,
                 failures = row.count.takeIf { row.phase != "bound" } ?: 0,
                 firstAt = row.firstAt,
                 lastAt = row.lastAt,

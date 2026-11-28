@@ -164,12 +164,6 @@ object Diagnoser {
                 "expected fallback, not a failure",
             ))
         }
-        if (!present("setUserExpanded2") && present("setUserExpanded1")) {
-            out += Ranked(ORDER_INFO, Diagnosis(
-                Severity.INFO, "fallback:user-expanded", "User expansion uses the one-argument setter",
-                "setUserExpanded(boolean,boolean) missing", "expected fallback, not a failure",
-            ))
-        }
         for (cap in snapshot.caps) {
             if (cap.present && cap.fallback != null) {
                 out += Ranked(ORDER_INFO, Diagnosis(
@@ -237,7 +231,6 @@ object Diagnoser {
         "showNotification" -> snapshot.cap("onEntryAdded")?.present == true
         "setPinnedStatus" -> snapshot.cap("setHeadsUp")?.present == true
         "addNotification" -> snapshot.cap("addChildNotification")?.present == true
-        "setUserExpanded2" -> snapshot.cap("setUserExpanded1")?.present == true
         else -> false
     }
 

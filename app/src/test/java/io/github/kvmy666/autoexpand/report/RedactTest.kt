@@ -17,6 +17,17 @@ class RedactTest {
     }
 
     @Test
+    fun internalAndSecondaryUserKeysAreRedacted() {
+        val internalKey = "-2|com.android.systemui|1|null|0"
+        val secondaryUser = "10|com.whatsapp|1|null|1010385"
+        val out = Redact.apply("key=$internalKey other=$secondaryUser")
+        assertFalse(out.contains(internalKey))
+        assertFalse(out.contains(secondaryUser))
+        assertTrue(out.contains("com.android.systemui#"))
+        assertTrue(out.contains("com.whatsapp#"))
+    }
+
+    @Test
     fun emailsPhonesSerialsAndSsidsAreRemoved() {
         val input = "email=user@example.com phone +966 55 123 4567 local 0551234567 " +
             "imei 35678901234567 ssid=HomeNetwork account=abc123 text=private message"

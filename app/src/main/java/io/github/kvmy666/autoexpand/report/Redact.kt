@@ -13,8 +13,9 @@ import io.github.kvmy666.autoexpand.hook.notif.diag.DiagKey
  */
 object Redact {
 
-    // A raw key can follow `key=` or start a token; never match the `0` inside a longer number.
-    private val key = Regex("(?<![\\w|])0\\|[^\\s]+")
+    // SBN keys start with a userId (`0|`, `10|`) or SystemUI's internal `-2|`; match any of them
+    // when the token starts after `=` or whitespace, never inside a longer number.
+    private val key = Regex("(?<![\\w|-])-?\\d+\\|[^\\s]+")
     private val botToken = Regex("\\b\\d{8,10}:[A-Za-z0-9_-]{35}\\b")
     private val email = Regex("\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b")
     private val phoneIntl = Regex("\\+\\d{1,3}[\\s-]?\\d{2,4}[\\s-]?\\d{3,4}[\\s-]?\\d{3,4}")

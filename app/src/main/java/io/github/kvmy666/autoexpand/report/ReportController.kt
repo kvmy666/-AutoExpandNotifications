@@ -51,7 +51,14 @@ class ReportController(context: Context) {
     }
 
     /** Runs the full self-test on this phone; progress is published per test. */
-    fun runSelfTest() = launchExclusive { runSelfTestNow() }
+    fun runSelfTest() = launchExclusive {
+        _state.value = _state.value.copy(sendState = ReportSendState.Running)
+        try {
+            runSelfTestNow()
+        } finally {
+            _state.value = _state.value.copy(sendState = ReportSendState.Idle)
+        }
+    }
 
     /**
      * Manual report: tests + live dump + diagnosis + ZIP + relay send. Pressing Send is consent for
@@ -125,7 +132,6 @@ class ReportController(context: Context) {
         _state.value = _state.value.copy(
             tests = SelfTestId.entries.map { ReportTestUi(it.wire, it.title, SelfTestStatus.PENDING) },
             progress = ReportProgress(done = 0, total = SelfTestId.entries.size, running = true),
-            sendState = ReportSendState.Running,
         )
         val runner = SelfTestRunner(
             context = app,
@@ -150,7 +156,6 @@ class ReportController(context: Context) {
             },
             progress = ReportProgress(report.results.size, report.results.size, running = false),
             summary = testCounts(report),
-            sendState = ReportSendState.Idle,
         )
         return report
     }

@@ -68,7 +68,13 @@ class AutoReportPulse(
             return PulseResult(PulseAction.NOTHING, detail = "no-trigger")
         }
 
-        val fingerprint = Diagnoser.fingerprint(triggers)
+        // Include version + model: the same fault on a new build/device is a new report, not a
+        // duplicate. Diagnoser.fingerprint covers the fault set; the ledger hashes all three.
+        val fingerprint = ReportLedger.fingerprint(
+            "diag-" + Diagnoser.fingerprint(triggers),
+            identityVersion,
+            identityModel,
+        )
         if (state.ledger.sent.contains(fingerprint)) {
             state = state.copy(ledger = ReportLedger.sight(state.ledger, fingerprint))
             store.save(state)

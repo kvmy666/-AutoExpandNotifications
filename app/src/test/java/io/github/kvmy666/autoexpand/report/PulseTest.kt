@@ -41,10 +41,11 @@ class PulseTest {
         sender: (ByteArray, String) -> RelaySend = { _, _ -> RelaySend(RelayOutcome.SENT, "000001") },
         collectorCalls: IntArray = IntArray(1),
         zipFails: Boolean = false,
+        version: String = "4.0.0",
     ) = AutoReportPulse(
         store = store,
         clock = { 10_000L },
-        identityVersion = "4.0.0",
+        identityVersion = version,
         identityModel = "CPH2747",
         collect = {
             collectorCalls[0] += 1
@@ -90,6 +91,16 @@ class PulseTest {
         assertEquals(PulseAction.NOTHING, second.action)
         assertEquals(1, sends)
         assertEquals(1, store.state.ledger.counts.size)
+    }
+
+    @Test
+    fun aNewBuildVersionReReportsTheSameFault() {
+        val store = FakeStore()
+        val broken = TestFixtures.snapshot(engineReady = false, installed = false)
+        assertEquals(PulseAction.ZIP_SENT, pulse(store, broken).run().action)
+        val next = pulse(store, broken, version = "4.1.0").run()
+        assertEquals(PulseAction.ZIP_SENT, next.action)
+        assertEquals(2, store.state.ledger.sendsToday)
     }
 
     @Test

@@ -38,8 +38,9 @@ object ReportZip {
     const val SCHEMA = "ae-report/1"
     private const val MANIFEST = "manifest.txt"
 
-    fun bytes(input: ReportInput): ByteArray {
-        val sections = completeness(input)
+    fun bytes(input: ReportInput): ByteArray = bytes(input, completeness(input))
+
+    private fun bytes(input: ReportInput, sections: List<ReportSection>): ByteArray {
         val entries = LinkedHashMap<String, String>()
         entries[MANIFEST] = manifest(input, sections)
         entries["device.txt"] = deviceText(input)
@@ -61,11 +62,12 @@ object ReportZip {
     }
 
     fun write(context: android.content.Context, input: ReportInput): ReportFile {
-        val data = bytes(input)
+        val sections = completeness(input)
+        val data = bytes(input, sections)
         val dir = File(context.cacheDir, "reports").apply { mkdirs() }
         val file = File(dir, "ae-report-${input.generatedAt}.zip")
         file.writeBytes(data)
-        return ReportFile(file, data.size.toLong(), manifest(input, completeness(input)))
+        return ReportFile(file, data.size.toLong(), manifest(input, sections))
     }
 
     fun completeness(input: ReportInput): List<ReportSection> = listOf(
@@ -114,7 +116,7 @@ object ReportZip {
         }
     }
 
-    private fun deviceText(input: ReportInput): String = buildString {
+    private fun deviceText(input: ReportInput): String = Redact.apply(buildString {
         appendLine("manufacturer=${input.device.manufacturer}")
         appendLine("model=${input.device.model}")
         appendLine("android=${input.device.androidRelease}")
@@ -123,7 +125,7 @@ object ReportZip {
         appendLine("systemui=${input.device.systemUiVersion}")
         appendLine("app=${input.device.appVersion} (${input.device.appCode})")
         appendLine("family=${input.family}")
-    }
+    })
 
     private fun dumpText(input: ReportInput): String =
         Redact.apply(input.dump).ifBlank { "unavailable reason=${input.dumpError ?: "empty"}\n" }

@@ -85,9 +85,11 @@ object DiagDump {
         }
         val text = render(snapshot.copy(decisions = emptyList(), hooks = emptyList(),
             counters = emptyList()), truncated = true)
-        return if (text.length <= maxChars) text else {
-            text.take(maxChars - 8) + "\nend\n"
-        }
+        if (text.length <= maxChars) return text
+        val cut = text.take((maxChars - 8).coerceAtLeast(0))
+        val lastNewline = cut.lastIndexOf('\n')
+        val wholeLines = if (lastNewline >= 0) cut.substring(0, lastNewline + 1) else cut
+        return if (wholeLines.length + 4 <= maxChars) wholeLines + "end\n" else "end\n"
     }
 
     private fun render(snapshot: DiagSnapshot, truncated: Boolean): String {
