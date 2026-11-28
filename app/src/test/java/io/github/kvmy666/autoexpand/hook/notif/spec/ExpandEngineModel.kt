@@ -44,6 +44,13 @@ class ExpandEngineModel(
     /** Child keys that received `reselectLayout` in the last [handle] call. */
     val reselects = mutableListOf<String>()
 
+    /**
+     * Model SystemUI's shade-close bulk reset (`GroupExpansionManagerImpl.collapseGroups()`):
+     * forward a [CoreEvent.SessionEnd] so the next summary trigger starts a new session.
+     */
+    fun endGroupSession(reason: String = "test-collapseGroups"): Outcome =
+        outcome(core.handle(CoreEvent.SessionEnd(reason)))
+
     /** One adaptive engine; the same writer owns every surface. */
     override val installPlan: InstallPlan = InstallPlan(
         installed = listOf(

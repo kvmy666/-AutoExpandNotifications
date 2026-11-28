@@ -829,6 +829,7 @@ class SystemUiAdapter(
         installPresenterSuppression()
         installEntryHooks(engine)
         installGroupIntent(engine)
+        installGroupSessionReset(engine)
         installCancel(engine)
         if (!caps.arrowCapable) installHudLayoutFallback(engine)
     }
@@ -1009,6 +1010,34 @@ class SystemUiAdapter(
         if (SafeHooks.hookMethod("SystemUiAdapter.setGroupExpanded", method, hook) != null) {
             NotifLog.i("notif group hook installed arrow=$arrowBound setGroupExpanded=1")
         }
+    }
+
+    /**
+     * `GroupExpansionManagerImpl.collapseGroups()` runs when the shade closes and already closes
+     * every expanded group. The hook only tells the core the surface session ended, so the next
+     * summary trigger may reopen once; it never writes and never collapses anything itself.
+     */
+    private fun installGroupSessionReset(engine: ExpandEngine) {
+        val method = caps.collapseGroups ?: run {
+            NotifLog.i("group session hook: collapseGroups missing")
+            return
+        }
+        val hook = object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) {
+                SafeHooks.run(
+                    "SystemUiAdapter.collapseGroups", "after", enabled = { EngineGate.ready },
+                ) {
+                    val result = engine.handle(
+                        io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent.SessionEnd("collapseGroups")
+                    )
+                    NotifLog.d {
+                        "group session end decision=${result.decision} reason=${result.reason}"
+                    }
+                }
+            }
+        }
+        val bound = SafeHooks.hookMethod("SystemUiAdapter.collapseGroups", method, hook) != null
+        NotifLog.i("group session reset hook bound=$bound")
     }
 
     private fun installCancel(engine: ExpandEngine) {

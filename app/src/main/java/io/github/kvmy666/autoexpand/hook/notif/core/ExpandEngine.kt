@@ -36,18 +36,33 @@ class ExpandEngine(
         is CoreEvent.Post -> onPost(event.key)
         is CoreEvent.Update -> onUpdate(event.key)
         is CoreEvent.Attach -> onAttach(event.key)
-        is CoreEvent.Keyguard -> result(
-            CoreDecision.NOOP,
-            "keyguard",
-            "core.Keyguard",
-            "keyguard on=${event.on} writes=none",
-        )
-        is CoreEvent.RowKeyguard -> result(
-            CoreDecision.NOOP,
-            "row-keyguard",
-            "core.RowKeyguard",
-            "row keyguard key=${event.key} on=${event.on} writes=none",
-        )
+        is CoreEvent.Keyguard -> {
+            state.noteKeyguard(event.on)
+            result(
+                CoreDecision.NOOP,
+                "keyguard",
+                "core.Keyguard",
+                "keyguard on=${event.on} writes=none",
+            )
+        }
+        is CoreEvent.RowKeyguard -> {
+            state.noteKeyguard(event.on)
+            result(
+                CoreDecision.NOOP,
+                "row-keyguard",
+                "core.RowKeyguard",
+                "row keyguard key=${event.key} on=${event.on} writes=none",
+            )
+        }
+        is CoreEvent.SessionEnd -> {
+            state.endSession()
+            result(
+                CoreDecision.NOOP,
+                "session-end",
+                "core.SessionEnd",
+                "session end reason=${event.reason} writes=none",
+            )
+        }
         is CoreEvent.Prefs -> {
             prefs = event.facts
             result(
@@ -133,6 +148,7 @@ class ExpandEngine(
         if (summaryKey != null) {
             state.setPendingNewContent(summaryKey)
             state.clearGroupCollapsedByUser(summaryKey)
+            state.allowGroupOpenAgain(summaryKey)
         }
         state.clearChildCollapsed(s.key)
     }
@@ -254,21 +270,33 @@ class ExpandEngine(
     // ── shade: groups ──────────────────────────────────────────────────────────────────
 
     private fun summaryFlow(s: RowSnapshot, source: String): CoreResult {
-        // Policy order is deliberate: group-on-keyguard, not-ready (keep pending), parents off,
-        // user collapse, already open, then new content.
+        // Policy order is deliberate: group-on-keyguard, session start, not-ready (keep pending),
+        // parents off, user collapse, already open, then open-once-per-session.
         if (s.onKeyguard) return skip("grouponkeyguard", source, s.key)
+
+        // The shade closed (collapseGroups) or the keyguard ended the previous session. The first
+        // summary trigger after that opens a fresh session and may reopen a group exactly once.
+        val sessionStarted = if (!state.isSessionOpen()) {
+            state.startSession()
+            true
+        } else {
+            false
+        }
+        val sessionTag = if (sessionStarted) " session=started" else ""
+
         if (!s.isSummaryWithChildren) return skip("groupnotready", source, s.key)
         if (!prefs.groupParentsEnabled) return skip("groupparentsoff", source, s.key)
         if (state.isGroupCollapsedByUser(s.key)) return skip("usercollapsed", source, s.key)
 
         val pending = state.hasPendingNewContent(s.key)
         if (s.groupExpanded) {
+            state.markOpenedThisSession(s.key)
             if (!pending) {
                 return result(
                     CoreDecision.ALREADY_EXPANDED,
                     "already-expanded",
                     source,
-                    "group already open key=${s.key} no-new-content",
+                    "group already open key=${s.key} no-new-content$sessionTag",
                 )
             }
             state.clearPendingNewContent(s.key)
@@ -277,12 +305,21 @@ class ExpandEngine(
                 CoreDecision.ALREADY_EXPANDED,
                 "already-expanded-new",
                 source,
-                "group already open key=${s.key} new-content children=${writes.size}",
+                "group already open key=${s.key} new-content children=${writes.size}$sessionTag",
                 writes,
             )
         }
 
-        if (!pending) return skip("no-new-content", source, s.key)
+        // Within one surface session the GROUP setter fires at most once per summary. A closed
+        // group that this session already opened is left closed until new content or a new session.
+        if (state.wasOpenedThisSession(s.key)) {
+            return result(
+                CoreDecision.SKIP,
+                "already-opened-session",
+                source,
+                "group closed key=${s.key} already-opened-session$sessionTag",
+            )
+        }
         if (huds.anyActive()) return defer("expand-group-hud", source, s.key)
 
         val childWrites =
@@ -298,12 +335,13 @@ class ExpandEngine(
         )
         writes += childWrites
         writes += reselects
+        state.markOpenedThisSession(s.key)
         state.clearPendingNewContent(s.key)
         return result(
             CoreDecision.EXPAND_GROUP,
             "group-open",
             source,
-            "open group key=${s.key} children=${childWrites.size} reselect=${reselects.size}",
+            "open group key=${s.key} children=${childWrites.size} reselect=${reselects.size}$sessionTag",
             writes,
         )
     }

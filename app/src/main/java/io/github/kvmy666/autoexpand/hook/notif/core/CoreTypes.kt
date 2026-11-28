@@ -144,6 +144,13 @@ sealed interface CoreEvent {
     data class Attach(val key: String) : CoreEvent
     data class Keyguard(val on: Boolean) : CoreEvent
     data class RowKeyguard(val key: String, val on: Boolean) : CoreEvent
+
+    /**
+     * The current surface session ended (the shade closed via
+     * `GroupExpansionManagerImpl.collapseGroups()`, or the keyguard came on). No writes.
+     */
+    data class SessionEnd(val reason: String) : CoreEvent
+
     data class Prefs(val facts: PrefsFacts) : CoreEvent
 
     /** `ExpandableNotificationRow.setSystemExpanded(boolean)` as SystemUI called it. */

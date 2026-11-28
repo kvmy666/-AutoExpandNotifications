@@ -158,6 +158,7 @@ class Capabilities private constructor(
     val selectLayout: Method?,
 
     val setGroupExpanded: Method?,
+    val collapseGroups: Method?,
     val getParent: Method?,
     val getGroupSummary: Method?,
     val fGroupSummary: Field?,
@@ -348,6 +349,10 @@ class Capabilities private constructor(
                 method(groupManager, listOf("setGroupExpanded"), listOf(entry, java.lang.Boolean.TYPE),
                     java.lang.Void.TYPE, listOf("setgroupexpanded"))
             } else null
+            val collapseGroups = method(
+                groupManager, listOf("collapseGroups"), emptyList(),
+                java.lang.Void.TYPE, listOf("collapsegroups"),
+            )
             val getParent = (load(cl, "com.android.systemui.statusbar.notification.collection.PipelineEntry")
                 ?: load(cl, "com.android.systemui.statusbar.notification.collection.ListEntry"))
                 ?.let { anyMethod(it, "getParent", 0) }
@@ -423,6 +428,8 @@ class Capabilities private constructor(
                     groupManager != null && fGroupExpansionManager != null, listOf("GroupExpansionManagerImpl", "mGroupExpansionManager")),
                 Piece("setGroupExpanded", false, setGroupExpanded != null,
                     listOf("setGroupExpanded(NotificationEntry,boolean)")),
+                Piece("collapseGroups", false, collapseGroups != null,
+                    listOf("collapseGroups()")),
                 Piece("presenterOnExpandClicked", false, onExpandClicked != null, listOf("onExpandClicked")),
                 Piece("showNotification", false, showNotification != null,
                     listOf("showNotification(NotificationEntry,boolean)")),
@@ -511,7 +518,8 @@ class Capabilities private constructor(
                 fGroupExpansionManager = fGroupExpansionManager, fPrivateLayout = fPrivateLayout,
                 fExpandedChild = fExpandedChild, fContainingNotification = fContainingNotification,
                 calculateVisibleType = calculateVisibleType,
-                selectLayout = selectLayout, setGroupExpanded = setGroupExpanded, getParent = getParent,
+                selectLayout = selectLayout, setGroupExpanded = setGroupExpanded,
+                collapseGroups = collapseGroups, getParent = getParent,
                 getGroupSummary = getGroupSummary, fGroupSummary = fGroupSummary, rootEntry = rootEntry,
                 showNotification = showNotification, onEntryAdded = onEntryAdded,
                 createHeadsUpEntry = createHeadsUpEntry, removeNotification = removeNotification,

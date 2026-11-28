@@ -49,6 +49,21 @@ class RowState(private val maxEntries: Int = MAX_ENTRIES) {
     }
 
     /**
+     * One surface session spans the time the shade is open. `collapseGroups`/keyguard-on end it
+     * and the next summary trigger (or keyguard-off) begins a new one. Within a session the
+     * GROUP setter may fire at most once per summary.
+     */
+    private var sessionOpen = true
+
+    private val openedThisSession = object : LinkedHashMap<String, Boolean>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean =
+            size > maxEntries
+    }
+
+    /** Last observed keyguard state; null means no real transition has been seen yet. */
+    private var keyguardState: Boolean? = null
+
+    /**
      * Records/refreshes a key. Returns true when this key was not seen before, which is the
      * `Attach` "never posted/seen, so treat it as new content once" case.
      */
@@ -116,6 +131,39 @@ class RowState(private val maxEntries: Int = MAX_ENTRIES) {
         collapsedGroups.remove(summaryKey)
     }
 
+    fun startSession() {
+        sessionOpen = true
+        openedThisSession.clear()
+    }
+
+    fun endSession() {
+        sessionOpen = false
+        openedThisSession.clear()
+    }
+
+    fun isSessionOpen(): Boolean = sessionOpen
+
+    fun wasOpenedThisSession(key: String): Boolean = openedThisSession.containsKey(key)
+
+    fun markOpenedThisSession(key: String) {
+        openedThisSession[key] = true
+    }
+
+    fun allowGroupOpenAgain(key: String) {
+        openedThisSession.remove(key)
+    }
+
+    /**
+     * Applies a keyguard change only when it is a real transition. Returns whether the session
+     * changed: keyguard on ends the session, keyguard off starts a fresh one.
+     */
+    fun noteKeyguard(on: Boolean): Boolean {
+        if (keyguardState == on) return false
+        keyguardState = on
+        if (on) endSession() else startSession()
+        return true
+    }
+
     fun markChildCollapsed(key: String) {
         info(key).childCollapsed = true
     }
@@ -138,6 +186,9 @@ class RowState(private val maxEntries: Int = MAX_ENTRIES) {
         newestByScope.clear()
         pendingSummaries.clear()
         collapsedGroups.clear()
+        sessionOpen = true
+        openedThisSession.clear()
+        keyguardState = null
     }
 
     private fun info(key: String): KeyInfo = rows.getOrPut(key) {
