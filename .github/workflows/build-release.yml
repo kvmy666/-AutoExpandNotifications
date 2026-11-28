@@ -33,6 +33,9 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          # Report relay (Cloudflare Worker). The bot token lives only in the Worker, never here.
+          RELAY_URL: ${{ secrets.RELAY_URL }}
+          RELAY_KEY: ${{ secrets.RELAY_KEY }}
         run: chmod +x ./gradlew && ./gradlew assembleRelease
 
       - name: Get version name (strip versionCode prefix)

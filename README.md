@@ -2,9 +2,9 @@
 
 Opens notifications for you — in pop-ups, the shade and on the lock screen.
 
-![Expanded pop-up](screenshots/popup-expanded.jpg)
-![A group in the shade](screenshots/shade-group.jpg)
-![The app home, with one colour per area](screenshots/app-home.jpg)
+| Pop-up opens by itself | Groups open in the shade | The app |
+|---|---|---|
+| ![Expanded pop-up](screenshots/popup-expanded.jpg) | ![A group in the shade](screenshots/shade-group.jpg) | ![The app home, with one colour per area](screenshots/app-home.jpg) |
 
 ## Supported phones
 
