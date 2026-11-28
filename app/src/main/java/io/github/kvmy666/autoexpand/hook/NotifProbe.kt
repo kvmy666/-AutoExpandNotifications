@@ -137,8 +137,8 @@ class NotifProbe(private val prefs: PrefsBridge) {
                 "NotifProbe.$name", rowClass, name,
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
-                        if (!on()) return
                         SafeHooks.run("NotifProbe.$name", "after") {
+                            if (!on()) return
                             val row = param.thisObject
                             val now = android.os.SystemClock.uptimeMillis()
                             val lastKey = "probeTs_$name"
@@ -167,8 +167,8 @@ class NotifProbe(private val prefs: PrefsBridge) {
             "NotifProbe.setUserExpanded", rowClass, "setUserExpanded",
             object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
-                    if (!on()) return
                     SafeHooks.run("NotifProbe.setUserExpanded", "before") {
+                        if (!on()) return
                         val args = param.args.joinToString(",")
                         Log.d(TAG, "setUserExpanded($args) key=${keyOf(param.thisObject)}")
                         if (tracesLogged.get() < MAX_TRACES) {
@@ -185,8 +185,8 @@ class NotifProbe(private val prefs: PrefsBridge) {
             "NotifProbe.setOnKeyguard", rowClass, "setOnKeyguard",
             object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
-                    if (!on()) return
                     SafeHooks.run("NotifProbe.setOnKeyguard", "after") {
+                        if (!on()) return
                         Log.d(TAG, "setOnKeyguard(${param.args.getOrNull(0)}) key=${keyOf(param.thisObject)} ${snapshot(param.thisObject)}")
                     }
                 }
