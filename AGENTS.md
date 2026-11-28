@@ -45,6 +45,19 @@ failure paths that led to the single engine, so they are not retried.
   `CoreEvent.SessionEnd("collapseGroups")`; `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/core/ExpandEngine.kt:273`
   — `private fun summaryFlow(s: RowSnapshot, source: String): CoreResult {`; `:305-311` —
   `"already-expanded-new"`.
+- **A16/17 EntryAdapter identity (ENG1).** One `Identity(entry, adapter, row)` primitive in
+  `SystemUiAdapter` reads key/SBN through the entry methods, then `PipelineEntry.key` /
+  `NotificationEntry.mSbn`, then `EntryAdapter.getKey()/getSbn()`. The adapter-typed writes are
+  `setGroupExpanded(EntryAdapter)`, `onExpandClicked(row, EntryAdapter, boolean)`,
+  `notifyHeightChanged(String, boolean)`, 1-arg `showNotification` (A15 Samsung/HyperOS 2/Meizu),
+  and `removeNotification(String, String, boolean)`; the `notif headsup`/`shade`/`update` hooks bind
+  the resolved method (A17 uses `NotificationEntry.setHeadsUp`, `setUserExpanded`,
+  `NotificationRowBinderImpl.inflateViews`). OOS 16 keeps the legacy shape first; its caps line is
+  byte-identical to RC2 on the owner phone (2026-11-28 23:52). Without this, every A15–A17 vendor UI
+  except Oplus 16 installed with `missingRequired=0` and then did nothing (MATRIX1/2: 15 of 28
+  blocked). `app/src/main/java/io/github/kvmy666/autoexpand/hook/notif/systemui/SystemUiAdapter.kt:421`
+  — `private fun identityOfRow(row: Any): Identity {`; `Capabilities.kt:237-247`;
+  `NotifHooks.kt:170`, `:296`, `:328`.
 
 ---
 
