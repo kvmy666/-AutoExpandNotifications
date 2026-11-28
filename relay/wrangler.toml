@@ -1,0 +1,14 @@
+name = "autoexpand-report-relay"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Secrets are set with `wrangler secret put`; never put them in this file:
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, RELAY_KEY
+
+[[durable_objects.bindings]]
+name = "LIMITER"
+class_name = "RateLimiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RateLimiter"]

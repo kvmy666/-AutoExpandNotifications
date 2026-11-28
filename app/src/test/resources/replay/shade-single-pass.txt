@@ -1,0 +1,35 @@
+# fixture=shade-single-pass
+# source=.pm/device/R4B-smoke-072439 log line "shade isSystemExpanded=true" (sanitized: package + id only)
+# scenario=shade-single
+# expect=PASS
+# keys=0|android|2002|null|10000
+# primary=0|android|2002|null|10000
+# contains=shade
+[dump-after]
+schema=ae-diag/1
+generated=1795830001000
+truncated=0
+section build
+app=4.0.0
+appCode=40000
+android=16
+sdk=36
+display=CPH2747_16.0.9.400(EX01)
+systemui=16.99.12
+pid=4133
+startedAt=1795829900000
+section runtime
+family=oplus
+familyVia=OplusNotificationChildrenContainer
+engineReady=1
+runtimeReady=1
+engineInstalled=1
+logEnabled=1
+rootEntry=PRESENT
+section counters
+counter surface=SHADE property=isSystemExpanded applied=1 skipped=0 failed=0 reasons=
+section decisions
+decision seq=1 at=615 label=onNotificationUpdated decision=EXPAND reason=shade-single pkg=android hash=@hash@
+end
+[log]
+1795830000.615  4133 4133 D AENotif : shade isSystemExpanded=true key=0|android|2002|null|10000
