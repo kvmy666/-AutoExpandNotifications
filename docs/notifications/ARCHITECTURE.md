@@ -334,8 +334,11 @@ judges the delta; a capability failure names the missing piece and the names tri
 `HUD_UPDATE` has one rule of its own: a live same-key update reaches the engine while the banner is
 still pinned, so the engine may answer `SKIP reason=headsup` and write nothing again. PASS requires
 pinned-expand evidence (an applied arrow/fallback, a `hud-pinned-0ms`/`already-pinned` decision, or
-the `hud expand pinned` log line) and no `COLLAPSE`/`UNPINNED`/`CANCELLED` decision after the update;
-a new write after the update is not required.
+the `hud expand pinned` log line) and no applied `HUD.expandedWhenPinned` collapse write after the
+update. The applied counter survives decision-ring eviction; the
+`COLLAPSE`/`UNPINNED`/`CANCELLED` ring check remains for a no-write HUD end. A new write after the
+update is not required.
 
-`app/src/main/java/io/github/kvmy666/autoexpand/selftest/SelfTestVerdict.kt:131-187` — `judgeHudUpdate`
-(`:140-142` comment; `:154-160` `pinnedEvidence`; `:161-164` `collapseAfter`; `:176` PASS text).
+`app/src/main/java/io/github/kvmy666/autoexpand/selftest/SelfTestVerdict.kt:131-197` — `judgeHudUpdate`
+(`:140-142` comment; `:154-160` `pinnedEvidence`; `:163` `collapseWrites`; `:164-167` `collapseAfter`;
+`:174-180` collapse-write FAIL; `:186` PASS text).

@@ -54,8 +54,6 @@ Kept for the failure paths; current behaviour is in docs/notifications/ARCHITECT
 
 ### 1. The stale sibling is the only entry offered to the HUD manager
 
-### 1. The stale sibling is the only entry offered to the HUD manager
-
 OxygenOS 16 calls
 `HeadsUpManagerImpl.showNotification(NotificationEntry, boolean)` with the **stale
 sibling**, not the fresh chat. The fresh child is never offered. Vetoing the stale

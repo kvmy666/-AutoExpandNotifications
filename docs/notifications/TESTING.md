@@ -112,11 +112,14 @@ the last dump, then captures the bounded module log and slices each scenario
 `HUD_UPDATE` PASS rule: a same-key update can arrive while the banner is still pinned, and the
 engine answers `SKIP reason=headsup` without a new write. PASS requires pinned-expand evidence
 (applied `HUD.arrowExpand`/`HUD.arrowFallback`, an `EXPAND` with `hud-pinned-0ms`/`already-pinned`,
-or the `hud expand pinned` log line) **and** no `COLLAPSE`/`UNPINNED`/`CANCELLED` decision after the
-update. A new write after the update is **not** required.
+or the `hud expand pinned` log line) **and** no applied `HUD.expandedWhenPinned` collapse write
+after the update; that applied counter survives decision-ring eviction, while the
+`COLLAPSE`/`UNPINNED`/`CANCELLED` ring check remains for a no-write HUD end. A new write after the
+update is **not** required.
 
-`app/src/main/java/io/github/kvmy666/autoexpand/selftest/SelfTestVerdict.kt:131-187` —
-`judgeHudUpdate`; `:140-142` — `answers SKIP/headsup and does not write again`; `:176` —
+`app/src/main/java/io/github/kvmy666/autoexpand/selftest/SelfTestVerdict.kt:131-197` —
+`judgeHudUpdate`; `:140-142` — `answers SKIP/headsup and does not write again`;
+`:163` — `collapseWrites`; `:174-180` — `collapse write after the same-key update` / `(HUD.expandedWhenPinned applied=$collapseWrites);`; `:186` —
 `update kept the pinned-expanded banner; no collapse write`.
 
 Replay fixtures (sanitized keys only; they exercise the same judge directly):
