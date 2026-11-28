@@ -96,4 +96,40 @@ class GroupReopensEveryShadeSessionTest {
         )
         assertTrue("the group is open again", e.world.row(group.key)!!.isGroupExpanded())
     }
+
+    @Test
+    fun `shade open signal reopens without row callbacks`() {
+        val e = ExpandEngineModel()
+        val now = e.world.clock.wallClockMs
+        val group = summary("0|com.app|g:signal", now)
+        val first = child(group, "c1", now)
+        val second = child(group, "c2", now + 1)
+        e.handle(EngineEvent.Prefs(prefs()))
+        e.handle(EngineEvent.Post(group))
+        e.handle(EngineEvent.Post(first))
+        e.handle(EngineEvent.Post(second))
+
+        val open = e.handle(EngineEvent.Attach(group))
+        assertEquals("the first summary trigger opens the group", SpecDecision.EXPAND_GROUP, open.decision)
+        assertTrue("the group is open", e.world.row(group.key)!!.isGroupExpanded())
+
+        // Shade close: the system collapses every group, then the session ends.
+        e.world.groups.collapseGroups()
+        assertFalse("collapseGroups shut the group", e.world.row(group.key)!!.isGroupExpanded())
+        e.endGroupSession()
+
+        // Only the shade-open signal, no Attach/Update row callbacks: the real device shape.
+        val reopened = e.shadeOpen()
+        assertEquals("the shade-open signal reopens the group", SpecDecision.EXPAND_GROUP, reopened.decision)
+        assertEquals(
+            "exactly one GROUP open from the shade-open signal",
+            1, e.writes.count { it.surface == Surface.GROUP && it.property == "groupExpanded" && it.value == true },
+        )
+        assertEquals(
+            "the open reselects each child once",
+            setOf(first.key, second.key), e.reselects.toSet(),
+        )
+        assertEquals("exactly two reselects", 2, e.reselects.size)
+        assertTrue("the group is open again", e.world.row(group.key)!!.isGroupExpanded())
+    }
 }

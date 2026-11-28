@@ -63,6 +63,7 @@ class ExpandEngine(
                 "session end reason=${event.reason} writes=none",
             )
         }
+        is CoreEvent.SessionStart -> onSessionStart(event.reason)
         is CoreEvent.Prefs -> {
             prefs = event.facts
             result(
@@ -322,6 +323,75 @@ class ExpandEngine(
         }
         if (huds.anyActive()) return defer("expand-group-hud", source, s.key)
 
+        val writes = groupOpenWrites(s)
+        val childCount = writes.count { it.source == "core.group-child" }
+        val reselectCount = writes.count { it.property == "reselectLayout" }
+        state.markOpenedThisSession(s.key)
+        state.clearPendingNewContent(s.key)
+        return result(
+            CoreDecision.EXPAND_GROUP,
+            "group-open",
+            source,
+            "open group key=${s.key} children=$childCount reselect=$reselectCount$sessionTag",
+            writes,
+        )
+    }
+
+    /**
+     * The proactive session path: `NotificationStackScrollLayout.setIsExpanded(true)` fires on a
+     * plain shade re-open, where no `onAttachedToWindow`/`setSystemExpanded` row callback runs.
+     * Open every eligible summary once, without waiting for a row event.
+     */
+    private fun onSessionStart(reason: String): CoreResult {
+        val started = state.beginSession()
+        if (huds.anyActive()) {
+            return result(
+                CoreDecision.DEFER,
+                "expand-group-hud",
+                "core.SessionStart",
+                "defer expand-group-hud reason=$reason started=$started writes=none",
+            )
+        }
+
+        val writes = ArrayList<CoreWrite>()
+        var groups = 0
+        for (s in world.summaries()) {
+            if (s.onKeyguard) continue
+            if (!s.isSummaryWithChildren) continue
+            if (!prefs.groupParentsEnabled) continue
+            if (state.isGroupCollapsedByUser(s.key)) continue
+
+            if (s.groupExpanded) {
+                state.markOpenedThisSession(s.key)
+                if (state.hasPendingNewContent(s.key)) {
+                    state.clearPendingNewContent(s.key)
+                    if (prefs.groupChildrenEnabled) writes += expandEligibleChildren(s.key)
+                }
+                continue
+            }
+            if (state.wasOpenedThisSession(s.key)) continue
+
+            writes += groupOpenWrites(s)
+            groups++
+            state.markOpenedThisSession(s.key)
+            state.clearPendingNewContent(s.key)
+        }
+
+        val opened = groups > 0
+        return result(
+            if (opened) CoreDecision.EXPAND_GROUP else CoreDecision.NOOP,
+            if (opened) "session-open" else "session-already",
+            "core.SessionStart",
+            "session start reason=$reason started=$started groups=$groups writes=${writes.size}",
+            writes,
+        )
+    }
+
+    /**
+     * The GROUP write set shared by the lazy row trigger and the proactive session start: open the
+     * group, expand eligible children when children are ON, then reselect every child's layout.
+     */
+    private fun groupOpenWrites(s: RowSnapshot): List<CoreWrite> {
         val childWrites =
             if (prefs.groupChildrenEnabled) expandEligibleChildren(s.key) else emptyList()
         val reselects = reselectChildren(s.key)
@@ -335,15 +405,7 @@ class ExpandEngine(
         )
         writes += childWrites
         writes += reselects
-        state.markOpenedThisSession(s.key)
-        state.clearPendingNewContent(s.key)
-        return result(
-            CoreDecision.EXPAND_GROUP,
-            "group-open",
-            source,
-            "open group key=${s.key} children=${childWrites.size} reselect=${reselects.size}$sessionTag",
-            writes,
-        )
+        return writes
     }
 
     /**

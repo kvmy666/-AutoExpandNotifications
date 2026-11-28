@@ -136,6 +136,16 @@ class RowState(private val maxEntries: Int = MAX_ENTRIES) {
         openedThisSession.clear()
     }
 
+    /**
+     * Opens a fresh session only when none is open. Returns true when this call started one, so
+     * the proxy session-start event is idempotent with the lazy row triggers.
+     */
+    fun beginSession(): Boolean {
+        if (sessionOpen) return false
+        startSession()
+        return true
+    }
+
     fun endSession() {
         sessionOpen = false
         openedThisSession.clear()

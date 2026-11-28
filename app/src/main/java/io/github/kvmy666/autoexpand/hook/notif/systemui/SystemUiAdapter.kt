@@ -237,6 +237,22 @@ class SystemUiAdapter(
         return snapshot(row)
     }
 
+    override fun summaries(): List<RowSnapshot> {
+        val out = ArrayList<RowSnapshot>()
+        val seen = HashSet<String>()
+        for (ref in rows.values.toList()) {
+            val row = ref.get() ?: continue
+            val view = row as? View
+            if (view != null && !view.isAttachedToWindow) continue
+            val snap = snapshot(row) ?: continue
+            if (!(snap.isGroupSummary || snap.isSummaryWithChildren)) continue
+            if (snap.onKeyguard) continue
+            if (!seen.add(snap.key)) continue
+            out += snap
+        }
+        return out
+    }
+
     fun snapshot(row: Any): RowSnapshot? {
         val entry = entryOf(row) ?: return null
         val sbn = sbnOf(entry) ?: return null
@@ -830,6 +846,7 @@ class SystemUiAdapter(
         installEntryHooks(engine)
         installGroupIntent(engine)
         installGroupSessionReset(engine)
+        installShadeOpenSession(engine)
         installCancel(engine)
         if (!caps.arrowCapable) installHudLayoutFallback(engine)
     }
@@ -1038,6 +1055,40 @@ class SystemUiAdapter(
         }
         val bound = SafeHooks.hookMethod("SystemUiAdapter.collapseGroups", method, hook) != null
         NotifLog.i("group session reset hook bound=$bound")
+    }
+
+    /**
+     * `NotificationStackScrollLayout.setIsExpanded(true)` runs when the shade stack opens, before
+     * the frame is drawn. It tells the core a surface session began so eligible summaries can be
+     * opened even when no row callback fires; the core's own write set is executed unchanged.
+     */
+    private fun installShadeOpenSession(engine: ExpandEngine) {
+        val m = caps.shadeSetExpanded ?: run {
+            NotifLog.i("shade open session hook: setIsExpanded missing")
+            return
+        }
+        val hook = object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) {
+                SafeHooks.run(
+                    "SystemUiAdapter.setIsExpanded", "after", enabled = { EngineGate.ready },
+                ) {
+                    if (param.args.getOrNull(0) != true) return@run
+                    val r = engine.handle(
+                        io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent.SessionStart("shade-open")
+                    )
+                    execute(r.writes)
+                    if (r.writes.isNotEmpty()) {
+                        NotifLog.i(
+                            "shade open session decision=${r.decision} reason=${r.reason} " +
+                                "groups=${r.writes.count { it.surface == CoreSurface.GROUP }} " +
+                                "writes=${r.writes.size}"
+                        )
+                    }
+                }
+            }
+        }
+        val bound = SafeHooks.hookMethod("SystemUiAdapter.setIsExpanded", m, hook) != null
+        NotifLog.i("shade open session hook bound=$bound")
     }
 
     private fun installCancel(engine: ExpandEngine) {
