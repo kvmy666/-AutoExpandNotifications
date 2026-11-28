@@ -21,6 +21,83 @@ data class Piece(
     val triedNames: List<String>,
 )
 
+/** How far the lazy `GroupEntry.ROOT_ENTRY` read has progressed. */
+enum class RootEntryState { MISSING, DEFERRED, PRESENT, UNAVAILABLE }
+
+/**
+ * Presence-only handle for `GroupEntry.ROOT_ENTRY`.
+ *
+ * Constructing this never reads the field. On OxygenOS the `GroupEntry` class initializer calls
+ * into SystemUI's dependency graph, which does not exist yet when the module installs; reading
+ * the field then poisons the class and later fails with `NoClassDefFoundError`. The first
+ * [resolve] — after `Application.onCreate` — performs the single read and caches the outcome.
+ */
+class DeferredRootEntry private constructor(
+    private val field: Field?,
+    initial: RootEntryState,
+) {
+    @Volatile
+    var state: RootEntryState = initial
+        private set
+
+    private var value: Any? = null
+
+    /** Idempotent read. Returns null when the field is absent or the read threw; never throws. */
+    fun resolve(): Any? {
+        if (state == RootEntryState.PRESENT) return value
+        if (state != RootEntryState.DEFERRED) return null
+        return synchronized(this) {
+            when (state) {
+                RootEntryState.DEFERRED -> read()
+                RootEntryState.PRESENT -> value
+                else -> null
+            }
+        }
+    }
+
+    private fun read(): Any? {
+        val f = field
+        if (f == null) {
+            state = RootEntryState.MISSING
+            return null
+        }
+        return try {
+            val read = f.apply { isAccessible = true }.get(null)
+            value = read
+            state = RootEntryState.PRESENT
+            NotifLog.i("caps rootEntry resolved")
+            read
+        } catch (t: Throwable) {
+            state = RootEntryState.UNAVAILABLE
+            NotifLog.i("caps rootEntry unavailable: ${t.javaClass.name}")
+            null
+        }
+    }
+
+    companion object {
+        /** Presence-only inspection: no `Field.get`, no static access, no class initialization. */
+        fun inspect(cls: Class<*>?): DeferredRootEntry {
+            if (cls == null) return DeferredRootEntry(null, RootEntryState.MISSING)
+            val fields = try {
+                cls.declaredFields
+            } catch (t: Throwable) {
+                NotifLog.d { "caps rootEntry field inspect failed: ${t.javaClass.simpleName}" }
+                return DeferredRootEntry(null, RootEntryState.MISSING)
+            }
+            // `ROOT_ENTRY` by name when R8 kept it, otherwise the unique static field of the
+            // declaring type. Both are presence checks; nothing is read here.
+            val byName = fields.firstOrNull {
+                Modifier.isStatic(it.modifiers) && it.name == "ROOT_ENTRY"
+            }
+            val byType = fields.firstOrNull {
+                Modifier.isStatic(it.modifiers) && cls.isAssignableFrom(it.type)
+            }
+            val f = byName ?: byType ?: return DeferredRootEntry(null, RootEntryState.MISSING)
+            return DeferredRootEntry(f, RootEntryState.DEFERRED)
+        }
+    }
+}
+
 /**
  * Resolved once per SystemUI process from class/method/field presence.
  *
@@ -81,7 +158,7 @@ class Capabilities private constructor(
     val getParent: Method?,
     val getGroupSummary: Method?,
     val fGroupSummary: Field?,
-    val rootEntry: Any?,
+    val rootEntry: DeferredRootEntry,
 
     val showNotification: Method?,
     val onEntryAdded: Method?,
@@ -126,6 +203,7 @@ class Capabilities private constructor(
         for (p in pieces) {
             sb.append(p.name).append('=').append(if (p.present) 1 else 0).append(' ')
         }
+        sb.append("rootEntry=").append(rootEntry.state.name).append(' ')
         sb.append("family=").append(family)
         for (p in pieces) {
             if (p.present) continue
@@ -150,6 +228,9 @@ class Capabilities private constructor(
         }
 
         fun peek(): Capabilities? = cached
+
+        /** Install-time resolution for JVM tests, without touching the process cache. */
+        internal fun buildForTest(cl: ClassLoader): Capabilities = build(cl)
 
         private fun build(cl: ClassLoader): Capabilities {
             val row = HookTargets.row(cl)
@@ -258,7 +339,7 @@ class Capabilities private constructor(
                 ?.let { anyMethod(it, "getParent", 0) }
             val getGroupSummary = anyMethod(groupEntry, "getSummary", 0)
             val fGroupSummary = field(groupEntry, listOf("mSummary"))
-            val rootEntry = resolveRootEntry(groupEntry)
+            val rootEntry = DeferredRootEntry.inspect(groupEntry)
 
             val showNotification = if (headsUp != null && entry != null) {
                 method(headsUp, listOf("showNotification"), listOf(entry, java.lang.Boolean.TYPE),
@@ -444,20 +525,5 @@ class Capabilities private constructor(
             if (cls == null) null else HookTargetResolver.findField(cls, names)
 
         private fun load(cl: ClassLoader, name: String): Class<*>? = HookTargetResolver.load(cl, name)
-
-        /** `ROOT_ENTRY` by type: R8 may rename the field, the static type cannot change. */
-        private fun resolveRootEntry(cls: Class<*>?): Any? {
-            cls ?: return null
-            return try {
-                val candidates = cls.declaredFields.filter {
-                    Modifier.isStatic(it.modifiers) && cls.isAssignableFrom(it.type)
-                }
-                val f = candidates.firstOrNull { it.name == "ROOT_ENTRY" } ?: candidates.firstOrNull()
-                f?.apply { isAccessible = true }?.get(null)
-            } catch (t: Throwable) {
-                NotifLog.d { "resolver rootEntry unavailable: ${t.javaClass.simpleName}" }
-                null
-            }
-        }
     }
 }

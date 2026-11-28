@@ -2,7 +2,6 @@ package io.github.kvmy666.autoexpand.hook
 
 import android.util.Log
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import java.util.concurrent.atomic.AtomicInteger
@@ -134,11 +133,12 @@ class NotifProbe(private val prefs: PrefsBridge) {
             "resetUserExpansion", "onExpansionChanged", "setHeadsUp", "setPinnedStatus"
         )
         for (name in census) {
-            try {
-                val hooked = XposedBridge.hookAllMethods(rowClass, name, object : XC_MethodHook() {
+            val hooked = SafeHooks.hookAllMethods(
+                "NotifProbe.$name", rowClass, name,
+                object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         if (!on()) return
-                        try {
+                        SafeHooks.run("NotifProbe.$name", "after") {
                             val row = param.thisObject
                             val now = android.os.SystemClock.uptimeMillis()
                             val lastKey = "probeTs_$name"
@@ -152,44 +152,46 @@ class NotifProbe(private val prefs: PrefsBridge) {
                             XposedHelpers.setAdditionalInstanceField(row, snapKey, snap)
                             val args = param.args.joinToString(",").let { if (it.isEmpty()) "" else "($it)" }
                             Log.d(TAG, "T:$name$args key=${keyOf(row)} $snap")
-                        } catch (_: Throwable) {}
+                        }
                     }
-                })
-                // A count of 0 means the method is inherited, not declared here — the silent
-                // hookAllMethods failure mode. Worth knowing explicitly rather than guessing.
-                Log.d(TAG, "hook $name -> ${hooked.size} method(s)")
-            } catch (t: Throwable) { Log.e(TAG, "census hook $name failed: $t") }
+                }
+            )
+            // A count of 0 means the method is inherited, not declared here — the silent
+            // hookAllMethods failure mode. Worth knowing explicitly rather than guessing.
+            Log.d(TAG, "hook $name -> $hooked method(s)")
         }
 
         // 2. Who calls setUserExpanded? Separates our writes from real user taps and from
         //    the OEM locked-shade transition.
-        try {
-            XposedBridge.hookAllMethods(rowClass, "setUserExpanded", object : XC_MethodHook() {
+        SafeHooks.hookAllMethods(
+            "NotifProbe.setUserExpanded", rowClass, "setUserExpanded",
+            object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     if (!on()) return
-                    try {
+                    SafeHooks.run("NotifProbe.setUserExpanded", "before") {
                         val args = param.args.joinToString(",")
                         Log.d(TAG, "setUserExpanded($args) key=${keyOf(param.thisObject)}")
                         if (tracesLogged.get() < MAX_TRACES) {
                             tracesLogged.incrementAndGet()
                             Log.d(TAG, "  caller:\n" + Log.getStackTraceString(Throwable("setUserExpanded")))
                         }
-                    } catch (_: Throwable) {}
+                    }
                 }
-            })
-        } catch (t: Throwable) { Log.e(TAG, "setUserExpanded probe failed: $t") }
+            }
+        )
 
         // 3. Keyguard transitions — the state change behind both lock-screen bugs.
-        try {
-            XposedBridge.hookAllMethods(rowClass, "setOnKeyguard", object : XC_MethodHook() {
+        SafeHooks.hookAllMethods(
+            "NotifProbe.setOnKeyguard", rowClass, "setOnKeyguard",
+            object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     if (!on()) return
-                    try {
+                    SafeHooks.run("NotifProbe.setOnKeyguard", "after") {
                         Log.d(TAG, "setOnKeyguard(${param.args.getOrNull(0)}) key=${keyOf(param.thisObject)} ${snapshot(param.thisObject)}")
-                    } catch (_: Throwable) {}
+                    }
                 }
-            })
-        } catch (t: Throwable) { Log.e(TAG, "setOnKeyguard probe failed: $t") }
+            }
+        )
 
         Log.d(TAG, "probe installed (enabled=${on()})")
     }

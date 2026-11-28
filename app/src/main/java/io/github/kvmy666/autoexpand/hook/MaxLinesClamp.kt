@@ -2,7 +2,6 @@ package io.github.kvmy666.autoexpand.hook
 
 import android.util.Log
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.kvmy666.autoexpand.hook.notif.HookTargets
 
@@ -31,33 +30,28 @@ class MaxLinesClamp(private val prefs: PrefsBridge) {
             Log.d(TAG, "line clamp off: MessagingTextMessage missing")
             return
         }
-        try {
-            XposedHelpers.findAndHookMethod(
-                cls,
-                "setMaxDisplayedLines",
-                Int::class.javaPrimitiveType,
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        try {
-                            val maxLines = prefs.getIntPref(PREFS_KEY, 5)
-                            if (maxLines <= 0) return
-                            val hudOn = prefs.isFeatureEnabled("expand_headsup_enabled") &&
-                                !prefs.isKillSwitchActive("disable_headsup_hooks_enabled")
-                            val shadeOn = prefs.isFeatureEnabled("max_lines_shade_enabled")
-                            if (!hudOn && !shadeOn) return
-                            val requested = param.args.getOrNull(0) as? Int ?: return
-                            if (requested > maxLines) {
-                                param.args[0] = maxLines
-                            }
-                        } catch (t: Throwable) {
-                            Log.d(TAG, "line clamp failed: ${t.javaClass.simpleName}")
+        val hook = SafeHooks.findAndHookMethod(
+            "MaxLinesClamp.setMaxDisplayedLines",
+            cls,
+            "setMaxDisplayedLines",
+            Int::class.javaPrimitiveType,
+            object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    SafeHooks.run("MaxLinesClamp.setMaxDisplayedLines", "before") {
+                        val maxLines = prefs.getIntPref(PREFS_KEY, 5)
+                        if (maxLines <= 0) return
+                        val hudOn = prefs.isFeatureEnabled("expand_headsup_enabled") &&
+                            !prefs.isKillSwitchActive("disable_headsup_hooks_enabled")
+                        val shadeOn = prefs.isFeatureEnabled("max_lines_shade_enabled")
+                        if (!hudOn && !shadeOn) return
+                        val requested = param.args.getOrNull(0) as? Int ?: return
+                        if (requested > maxLines) {
+                            param.args[0] = maxLines
                         }
                     }
-                },
-            )
-            Log.d(TAG, "line clamp installed")
-        } catch (t: Throwable) {
-            Log.e(TAG, "line clamp hook failed: $t")
-        }
+                }
+            },
+        )
+        if (hook != null) Log.d(TAG, "line clamp installed")
     }
 }

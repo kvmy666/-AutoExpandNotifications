@@ -7,10 +7,11 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.kvmy666.autoexpand.hook.PrefsBridge
+import io.github.kvmy666.autoexpand.hook.SafeHooks
+import io.github.kvmy666.autoexpand.hook.notif.EngineGate
 import io.github.kvmy666.autoexpand.hook.notif.HookTargetResolver
 import io.github.kvmy666.autoexpand.hook.notif.NotifLog
 import io.github.kvmy666.autoexpand.hook.notif.core.CoreSurface
@@ -92,6 +93,13 @@ class SystemUiAdapter(
     @Volatile private var powerManager: PowerManager? = null
     @Volatile private var powerContext: Context? = null
 
+    /**
+     * True once `Application.onCreate` has captured the process context. Before that, the
+     * `GroupEntry.ROOT_ENTRY` static read must not run: it initializes `GroupEntry`, whose
+     * initializer depends on SystemUI's dependency graph.
+     */
+    @Volatile private var runtimeReady = false
+
     private val logged = ConcurrentHashMap.newKeySet<String>()
 
     private val notificationWhen: Field? by lazy {
@@ -135,6 +143,7 @@ class SystemUiAdapter(
     fun refreshContext() {
         powerManager = null
         powerContext = null
+        runtimeReady = true
         HookTargetResolver.prepare(null, prefs.appContext)
     }
 
@@ -278,7 +287,10 @@ class SystemUiAdapter(
         val groupEntry = caps.groupEntryClass ?: return null
         val parent = callAny(getParent, entry) ?: return null
         if (!groupEntry.isInstance(parent)) return null
-        if (caps.rootEntry != null && parent === caps.rootEntry) return false
+        // Read `ROOT_ENTRY` only after the process context exists. The handle is presence-only
+        // until then, and `resolve()` caches a null (UNAVAILABLE) rather than throwing.
+        val rootEntry = if (runtimeReady) caps.rootEntry.resolve() else null
+        if (rootEntry != null && parent === rootEntry) return false
         val summary = callAny(caps.getGroupSummary, parent)
             ?: caps.fGroupSummary?.let { fieldValue(it, parent, "GroupEntry.mSummary") }
         return if (summary != null) true else null
@@ -698,21 +710,16 @@ class SystemUiAdapter(
         }
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "SystemUiAdapter.showNotification", "before", enabled = { EngineGate.ready },
+                ) {
                     if (param.args.size < 2 || param.args[1] !is Boolean) return
                     val entry = param.args[0] ?: return
                     offer(param, engine, entry, create = false)
-                } catch (t: Throwable) {
-                    NotifLog.e("hud showNotification hook failed: $t")
                 }
             }
         }
-        val bound = try {
-            XposedBridge.hookAllMethods(cls, "showNotification", hook).size
-        } catch (t: Throwable) {
-            NotifLog.e("hud showNotification hook failed: $t")
-            0
-        }
+        val bound = SafeHooks.hookAllMethods("SystemUiAdapter.showNotification", cls, "showNotification", hook)
         val fallback = if (bound == 0) installOnEntryAdded(engine) else 0
         NotifLog.i("notif entry hooks showNotification=$bound onEntryAdded=$fallback")
     }
@@ -724,7 +731,9 @@ class SystemUiAdapter(
         }
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "SystemUiAdapter.onEntryAdded", "before", enabled = { EngineGate.ready },
+                ) {
                     val headsUpEntry = param.args.getOrNull(0) ?: return
                     val entry = try {
                         XposedHelpers.getObjectField(headsUpEntry, "mEntry")
@@ -733,19 +742,12 @@ class SystemUiAdapter(
                         null
                     } ?: return
                     offer(param, engine, entry, create = true)
-                } catch (t: Throwable) {
-                    NotifLog.e("hud onEntryAdded hook failed: $t")
                 }
             }
         }
-        return try {
-            XposedBridge.hookMethod(method, hook)
-            NotifLog.i("notif entry fallback installed ${method.declaringClass.simpleName}.${method.name}")
-            1
-        } catch (t: Throwable) {
-            NotifLog.e("hud onEntryAdded hook failed: $t")
-            0
-        }
+        if (SafeHooks.hookMethod("SystemUiAdapter.onEntryAdded", method, hook) == null) return 0
+        NotifLog.i("notif entry fallback installed ${method.declaringClass.simpleName}.${method.name}")
+        return 1
     }
 
     /**
@@ -796,20 +798,26 @@ class SystemUiAdapter(
             NotifLog.i("group memory: mExpandClickListener type missing")
             0
         } else {
-            try {
-                XposedBridge.hookAllMethods(listener, "onClick", object : XC_MethodHook() {
+            SafeHooks.hookAllMethods(
+                "SystemUiAdapter.onClick", listener, "onClick",
+                object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
-                        ArrowIntent.enter()
+                        SafeHooks.run(
+                            "SystemUiAdapter.onClick", "before", enabled = { EngineGate.ready },
+                        ) {
+                            ArrowIntent.enter()
+                        }
                     }
 
                     override fun afterHookedMethod(param: MethodHookParam) {
-                        ArrowIntent.exit()
+                        SafeHooks.run(
+                            "SystemUiAdapter.onClick", "after", enabled = { EngineGate.ready },
+                        ) {
+                            ArrowIntent.exit()
+                        }
                     }
-                }).size
-            } catch (t: Throwable) {
-                NotifLog.e("group memory arrow onClick hook failed: $t")
-                0
-            }
+                }
+            )
         }
         if (arrowBound == 0) {
             NotifLog.i("group memory off: arrow onClick not declared on ${listener?.simpleName ?: "missing"}")
@@ -821,7 +829,9 @@ class SystemUiAdapter(
         }
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "SystemUiAdapter.setGroupExpanded", "before", enabled = { EngineGate.ready },
+                ) {
                     if (!ArrowIntent.active()) return
                     val entry = param.args.getOrNull(0) ?: return
                     val expanded = param.args.getOrNull(1) == true
@@ -831,16 +841,11 @@ class SystemUiAdapter(
                     )
                     execute(result.writes)
                     NotifLog.d { "group user intent key=$key expanded=$expanded" }
-                } catch (t: Throwable) {
-                    NotifLog.e("group memory hook failed: $t")
                 }
             }
         }
-        try {
-            XposedBridge.hookMethod(method, hook)
+        if (SafeHooks.hookMethod("SystemUiAdapter.setGroupExpanded", method, hook) != null) {
             NotifLog.i("notif group hook installed arrow=$arrowBound setGroupExpanded=1")
-        } catch (t: Throwable) {
-            NotifLog.e("group memory setGroupExpanded hook failed: $t")
         }
     }
 
@@ -851,23 +856,20 @@ class SystemUiAdapter(
         }
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "SystemUiAdapter.removeNotification", "before", enabled = { EngineGate.ready },
+                ) {
                     val key = param.args.getOrNull(0) as? String ?: return
                     val result = engine.handle(
                         io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent.Cancel(key)
                     )
                     execute(result.writes)
                     NotifLog.d { "cancel observed key=$key reason=${result.reason}" }
-                } catch (t: Throwable) {
-                    NotifLog.e("cancel hook failed: $t")
                 }
             }
         }
-        try {
-            XposedBridge.hookMethod(method, hook)
+        if (SafeHooks.hookMethod("SystemUiAdapter.removeNotification", method, hook) != null) {
             NotifLog.i("notif cancel hook installed")
-        } catch (t: Throwable) {
-            NotifLog.e("cancel hook failed: $t")
         }
     }
 
@@ -876,7 +878,10 @@ class SystemUiAdapter(
         if (content != null) {
             val visible = object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
-                    try {
+                    SafeHooks.run(
+                        "SystemUiAdapter.calculateVisibleType", "after",
+                        enabled = { EngineGate.ready },
+                    ) {
                         if ((param.result as? Int) != 2) return
                         val view = param.thisObject ?: return
                         val row = caps.fContainingNotification?.let { fieldValue(it, view, "mContainingNotification") }
@@ -886,25 +891,20 @@ class SystemUiAdapter(
                         if (key != fallbackKey) return
                         param.result = 1
                         NotifLog.d { "hud visible-type key=$key 2->1 reason=fallback" }
-                    } catch (t: Throwable) {
-                        NotifLog.d { "hud visible-type hook failed: ${t.javaClass.simpleName}" }
                     }
                 }
             }
-            val bound = try {
-                XposedBridge.hookAllMethods(content, "calculateVisibleType", visible).size
-            } catch (t: Throwable) {
-                NotifLog.e("hud visible-type hook failed: $t")
-                0
-            }
+            val bound = SafeHooks.hookAllMethods(
+                "SystemUiAdapter.calculateVisibleType", content, "calculateVisibleType", visible,
+            )
             NotifLog.i("notif hud fallback visibleType=$bound")
         }
 
         val rowClass = caps.rowClass
         if (rowClass != null) {
-            val height = object : XC_MethodHook() {
+            fun heightHook(name: String) = object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
-                    try {
+                    SafeHooks.run(name, "after", enabled = { EngineGate.ready }) {
                         val row = param.thisObject ?: return
                         if (!boolField(caps.fIsHeadsUp, row, "mIsHeadsUp")) return
                         val key = keyOf(row) ?: return
@@ -917,23 +917,17 @@ class SystemUiAdapter(
                             param.result = h
                             NotifLog.d { "hud fallback height key=$key h=$h" }
                         }
-                    } catch (t: Throwable) {
-                        NotifLog.d { "hud height hook failed: ${t.javaClass.simpleName}" }
                     }
                 }
             }
-            val intrinsic = try {
-                XposedBridge.hookAllMethods(rowClass, "getIntrinsicHeight", height).size
-            } catch (t: Throwable) {
-                NotifLog.e("hud intrinsic hook failed: $t")
-                0
-            }
-            val pinned = try {
-                XposedBridge.hookAllMethods(rowClass, "getPinnedHeadsUpHeight", height).size
-            } catch (t: Throwable) {
-                NotifLog.e("hud pinned-height hook failed: $t")
-                0
-            }
+            val intrinsic = SafeHooks.hookAllMethods(
+                "SystemUiAdapter.getIntrinsicHeight", rowClass, "getIntrinsicHeight",
+                heightHook("SystemUiAdapter.getIntrinsicHeight"),
+            )
+            val pinned = SafeHooks.hookAllMethods(
+                "SystemUiAdapter.getPinnedHeadsUpHeight", rowClass, "getPinnedHeadsUpHeight",
+                heightHook("SystemUiAdapter.getPinnedHeadsUpHeight"),
+            )
             NotifLog.i("notif hud fallback intrinsic=$intrinsic pinnedHeight=$pinned")
         }
     }

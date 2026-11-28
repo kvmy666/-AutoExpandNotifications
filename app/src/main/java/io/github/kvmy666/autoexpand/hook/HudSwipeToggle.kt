@@ -3,7 +3,6 @@ package io.github.kvmy666.autoexpand.hook
 import android.util.Log
 import android.view.MotionEvent
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.kvmy666.autoexpand.hook.notif.HookTargets
@@ -56,51 +55,46 @@ class HudSwipeToggle(
             Log.d(TAG, "swipe fix off: Oplus heads-up touch helper missing")
             return
         }
-        try {
-            XposedHelpers.findAndHookMethod(
-                cls,
-                "onInterceptTouchEvent",
-                MotionEvent::class.java,
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        try {
-                            if (!prefs.isFeatureEnabled(PREFS_KEY)) return
-                            val event = param.args.getOrNull(0) as? MotionEvent ?: return
-                            when (event.actionMasked) {
-                                MotionEvent.ACTION_DOWN -> {
-                                    downStartY = event.rawY
-                                    downwardSwipe = false
-                                    toggled = false
-                                    swipeAt = 0L
-                                    touchingRow = null
-                                }
-                                MotionEvent.ACTION_MOVE -> {
-                                    if (param.result != true) return
-                                    val dy = event.rawY - downStartY
-                                    if (dy > SWIPE_DOWN_SLOP && !downwardSwipe) {
-                                        downwardSwipe = true
-                                        swipeAt = System.currentTimeMillis()
-                                        touchingRow = try {
-                                            XposedHelpers.callMethod(
-                                                param.thisObject, "getMTouchingHeadsUpView"
-                                            )
-                                        } catch (t: Throwable) {
-                                            Log.d(TAG, "swipe: touching row unreadable: ${t.javaClass.simpleName}")
-                                            null
-                                        }
-                                        Log.d(TAG, "swipe DOWN dy=$dy row=${touchingRow != null}")
+        SafeHooks.findAndHookMethod(
+            "HudSwipeToggle.onInterceptTouchEvent",
+            cls,
+            "onInterceptTouchEvent",
+            MotionEvent::class.java,
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    SafeHooks.run("HudSwipeToggle.onInterceptTouchEvent", "after") {
+                        if (!prefs.isFeatureEnabled(PREFS_KEY)) return
+                        val event = param.args.getOrNull(0) as? MotionEvent ?: return
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> {
+                                downStartY = event.rawY
+                                downwardSwipe = false
+                                toggled = false
+                                swipeAt = 0L
+                                touchingRow = null
+                            }
+                            MotionEvent.ACTION_MOVE -> {
+                                if (param.result != true) return
+                                val dy = event.rawY - downStartY
+                                if (dy > SWIPE_DOWN_SLOP && !downwardSwipe) {
+                                    downwardSwipe = true
+                                    swipeAt = System.currentTimeMillis()
+                                    touchingRow = try {
+                                        XposedHelpers.callMethod(
+                                            param.thisObject, "getMTouchingHeadsUpView"
+                                        )
+                                    } catch (t: Throwable) {
+                                        Log.d(TAG, "swipe: touching row unreadable: ${t.javaClass.simpleName}")
+                                        null
                                     }
+                                    Log.d(TAG, "swipe DOWN dy=$dy row=${touchingRow != null}")
                                 }
                             }
-                        } catch (t: Throwable) {
-                            Log.d(TAG, "swipe direction hook failed: ${t.javaClass.simpleName}")
                         }
                     }
-                },
-            )
-        } catch (t: Throwable) {
-            Log.e(TAG, "swipe: touch-helper hook failed: $t")
-        }
+                }
+            },
+        )
     }
 
     private fun installLaunchBlock(lpparam: XC_LoadPackage.LoadPackageParam, rowClass: Class<*>?) {
@@ -115,9 +109,9 @@ class HudSwipeToggle(
             return
         }
 
-        val block = object : XC_MethodHook() {
+        fun block(hookName: String) = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(hookName, "before") {
                     if (!prefs.isFeatureEnabled(PREFS_KEY)) return
                     val recent = downwardSwipe &&
                         System.currentTimeMillis() - swipeAt < SWIPE_WINDOW_MS
@@ -134,20 +128,23 @@ class HudSwipeToggle(
                     }
                     onSwipe(row)
                     Log.d(TAG, "swipe toggle row=${row.javaClass.simpleName}")
-                } catch (t: Throwable) {
-                    Log.e(TAG, "swipe launch block failed: $t")
                 }
             }
         }
 
-        try {
-            XposedBridge.hookAllMethods(cls, "onNotificationClicked", block)
-            XposedBridge.hookAllMethods(cls, "startNotificationIntent", block)
-            // HyperOS 3 declares startNotificationIntentPublic instead (verified from its dex).
-            XposedBridge.hookAllMethods(cls, "startNotificationIntentPublic", block)
-        } catch (t: Throwable) {
-            Log.e(TAG, "swipe: activity-starter hook failed: $t")
-        }
+        SafeHooks.hookAllMethods(
+            "HudSwipeToggle.onNotificationClicked", cls, "onNotificationClicked",
+            block("HudSwipeToggle.onNotificationClicked")
+        )
+        SafeHooks.hookAllMethods(
+            "HudSwipeToggle.startNotificationIntent", cls, "startNotificationIntent",
+            block("HudSwipeToggle.startNotificationIntent")
+        )
+        // HyperOS 3 declares startNotificationIntentPublic instead (verified from its dex).
+        SafeHooks.hookAllMethods(
+            "HudSwipeToggle.startNotificationIntentPublic", cls, "startNotificationIntentPublic",
+            block("HudSwipeToggle.startNotificationIntentPublic")
+        )
     }
 
     private fun findRow(param: XC_MethodHook.MethodHookParam, rowClass: Class<*>?): Any? {

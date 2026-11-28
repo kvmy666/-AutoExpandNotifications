@@ -1,9 +1,9 @@
 package io.github.kvmy666.autoexpand.hook.notif
 
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.kvmy666.autoexpand.hook.PrefsBridge
+import io.github.kvmy666.autoexpand.hook.SafeHooks
 import io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent
 import io.github.kvmy666.autoexpand.hook.notif.core.CoreResult
 import io.github.kvmy666.autoexpand.hook.notif.core.CoreSurface
@@ -31,33 +31,39 @@ class NotifHooks(private val prefs: PrefsBridge) {
     /** Install the one engine and its hooks. Called once from `MainHook`. */
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (engine != null) return
-        loadParam = lpparam
+        SafeHooks.install("NotifHooks.install") {
+            // No hook body may run until the whole engine below is installed.
+            EngineGate.ready = false
+            loadParam = lpparam
 
-        HookTargetResolver.prepare(lpparam.appInfo?.sourceDir, prefs.appContext)
-        if (!adapter.bind(lpparam, prefs)) {
-            val missing = try {
-                adapter.caps.missingRequired().joinToString(",") { it.name }
-            } catch (t: Throwable) {
-                "caps-unavailable:${t.javaClass.simpleName}"
+            HookTargetResolver.prepare(lpparam.appInfo?.sourceDir, prefs.appContext)
+            if (!adapter.bind(lpparam, prefs)) {
+                val missing = try {
+                    adapter.caps.missingRequired().joinToString(",") { it.name }
+                } catch (t: Throwable) {
+                    "caps-unavailable:${t.javaClass.simpleName}"
+                }
+                NotifLog.e("notif engine NOT installed — missing required: $missing")
+                return@install
             }
-            NotifLog.e("notif engine NOT installed — missing required: $missing")
-            return
-        }
 
-        refreshPrefs()
-        val core = ExpandEngine(adapter, prefsFacts)
-        engine = core
-        adapter.attachEngine(core)
-        NotifLog.i(core.handle(CoreEvent.Install(engineCount = 1)).logLine)
+            refreshPrefs()
+            val core = ExpandEngine(adapter, prefsFacts)
+            engine = core
+            adapter.attachEngine(core)
+            NotifLog.i(core.handle(CoreEvent.Install(engineCount = 1)).logLine)
 
-        if (!hooksInstalled) {
-            hooksInstalled = true
-            adapter.installAuxHooks(lpparam, core)
-            installRowHooks(lpparam, core)
+            if (!hooksInstalled) {
+                hooksInstalled = true
+                adapter.installAuxHooks(lpparam, core)
+                installRowHooks(lpparam, core)
+            }
+            val missingCount = adapter.caps.missingRequired().size
+            NotifLog.i("notif engine installed family=${adapter.caps.family} " +
+                "missingRequired=$missingCount prefs=$lastPrefsSnapshot")
+            // Install completed: from here the notification hook bodies may run.
+            EngineGate.ready = true
         }
-        val missingCount = adapter.caps.missingRequired().size
-        NotifLog.i("notif engine installed family=${adapter.caps.family} " +
-            "missingRequired=$missingCount prefs=$lastPrefsSnapshot")
     }
 
     /**
@@ -82,6 +88,10 @@ class NotifHooks(private val prefs: PrefsBridge) {
 
     /** A downward swipe on a banner: the core decides between the HUD arrow and the group setter. */
     fun onSwipe(row: Any) {
+        if (!EngineGate.ready) {
+            NotifLog.d { "swipe ignored: engine not ready" }
+            return
+        }
         val core = engine ?: run {
             NotifLog.d { "swipe ignored: engine not installed" }
             return
@@ -110,37 +120,32 @@ class NotifHooks(private val prefs: PrefsBridge) {
     private fun installPinned(cls: Class<*>, core: ExpandEngine) {
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "NotifHooks.setPinnedStatus", "before", enabled = { EngineGate.ready },
+                ) {
                     if (adapter.isPinnedStatus(param.args.getOrNull(0))) return
                     val row = param.thisObject ?: return
                     val key = adapter.register(row) ?: return
                     val result = core.handle(CoreEvent.Pinned(key, false))
                     adapter.execute(result.writes)
                     logOutcome("pinned(false)", result)
-                } catch (t: Throwable) {
-                    NotifLog.e("notif pinned(false) hook failed: $t")
                 }
             }
 
             override fun afterHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "NotifHooks.setPinnedStatus", "after", enabled = { EngineGate.ready },
+                ) {
                     if (!adapter.isPinnedStatus(param.args.getOrNull(0))) return
                     val row = param.thisObject ?: return
                     val key = adapter.register(row) ?: return
                     val result = core.handle(CoreEvent.Pinned(key, true))
                     adapter.execute(result.writes)
                     logOutcome("pinned(true)", result)
-                } catch (t: Throwable) {
-                    NotifLog.e("notif pinned(true) hook failed: $t")
                 }
             }
         }
-        val bound = try {
-            XposedBridge.hookAllMethods(cls, "setPinnedStatus", hook).size
-        } catch (t: Throwable) {
-            NotifLog.e("notif setPinnedStatus hook failed: $t")
-            0
-        }
+        val bound = SafeHooks.hookAllMethods("NotifHooks.setPinnedStatus", cls, "setPinnedStatus", hook)
         pinnedStatusHooked = bound > 0
         if (bound > 0) {
             NotifLog.i("notif pinned hook installed ($bound)")
@@ -152,7 +157,9 @@ class NotifHooks(private val prefs: PrefsBridge) {
     private fun installHeadsUp(cls: Class<*>, core: ExpandEngine) {
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "NotifHooks.setHeadsUp", "before", enabled = { EngineGate.ready },
+                ) {
                     // A ROM without setPinnedStatus never sends the unpin event. Clear our own
                     // mExpandedWhenPinned BEFORE setHeadsUp(false) so the OEM's own unpin cannot
                     // convert it into user-expanded state. On the owner ROM the pin hook exists,
@@ -164,13 +171,13 @@ class NotifHooks(private val prefs: PrefsBridge) {
                     val result = core.handle(CoreEvent.Pinned(key, false))
                     adapter.execute(result.writes)
                     logOutcome("pinned(false,fallback)", result)
-                } catch (t: Throwable) {
-                    NotifLog.e("notif setHeadsUp before hook failed: $t")
                 }
             }
 
             override fun afterHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "NotifHooks.setHeadsUp", "after", enabled = { EngineGate.ready },
+                ) {
                     val up = param.args.getOrNull(0) == true
                     val row = param.thisObject ?: return
                     val key = adapter.register(row) ?: return
@@ -185,17 +192,10 @@ class NotifHooks(private val prefs: PrefsBridge) {
                         adapter.execute(pinned.writes)
                         logOutcome("pinned(true,fallback)", pinned)
                     }
-                } catch (t: Throwable) {
-                    NotifLog.e("notif setHeadsUp hook failed: $t")
                 }
             }
         }
-        val bound = try {
-            XposedBridge.hookAllMethods(cls, "setHeadsUp", hook).size
-        } catch (t: Throwable) {
-            NotifLog.e("notif setHeadsUp hook failed: $t")
-            0
-        }
+        val bound = SafeHooks.hookAllMethods("NotifHooks.setHeadsUp", cls, "setHeadsUp", hook)
         NotifLog.i("notif headsup hook bound=$bound")
     }
 
@@ -203,7 +203,9 @@ class NotifHooks(private val prefs: PrefsBridge) {
         for (name in listOf("onNotificationUpdated", "onAttachedToWindow", "setOnKeyguard")) {
             val hook = object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
-                    try {
+                    SafeHooks.run(
+                        "NotifHooks.$name", "after", enabled = { EngineGate.ready },
+                    ) {
                         val row = param.thisObject ?: return
                         val key = adapter.register(row) ?: return
                         if (name == "onNotificationUpdated") refreshPrefs()
@@ -215,17 +217,10 @@ class NotifHooks(private val prefs: PrefsBridge) {
                         val result = core.handle(event)
                         adapter.execute(result.writes)
                         logOutcome(name, result)
-                    } catch (t: Throwable) {
-                        NotifLog.e("notif trigger $name failed: $t")
                     }
                 }
             }
-            val bound = try {
-                XposedBridge.hookAllMethods(cls, name, hook).size
-            } catch (t: Throwable) {
-                NotifLog.e("notif trigger $name failed: $t")
-                0
-            }
+            val bound = SafeHooks.hookAllMethods("NotifHooks.$name", cls, name, hook)
             NotifLog.i("notif trigger $name bound=$bound")
         }
     }
@@ -233,7 +228,9 @@ class NotifHooks(private val prefs: PrefsBridge) {
     private fun installShadeSystemExpanded(cls: Class<*>, core: ExpandEngine) {
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "NotifHooks.setSystemExpanded", "before", enabled = { EngineGate.ready },
+                ) {
                     if (param.args.getOrNull(0) == true) return
                     val row = param.thisObject ?: return
                     val key = adapter.register(row) ?: return
@@ -251,13 +248,13 @@ class NotifHooks(private val prefs: PrefsBridge) {
                     }
                     adapter.execute(result.writes.filterNot { it in rewrite })
                     logOutcome("shade-expanded(false)", result)
-                } catch (t: Throwable) {
-                    NotifLog.e("notif setSystemExpanded before hook failed: $t")
                 }
             }
 
             override fun afterHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "NotifHooks.setSystemExpanded", "after", enabled = { EngineGate.ready },
+                ) {
                     if (param.args.getOrNull(0) == true) return
                     val row = param.thisObject ?: return
                     val key = adapter.register(row) ?: return
@@ -266,17 +263,10 @@ class NotifHooks(private val prefs: PrefsBridge) {
                     val result = core.handle(CoreEvent.ShadeSystemExpanded(key, false))
                     adapter.execute(result.writes)
                     logOutcome("shade-summary(false)", result)
-                } catch (t: Throwable) {
-                    NotifLog.e("notif setSystemExpanded after hook failed: $t")
                 }
             }
         }
-        val bound = try {
-            XposedBridge.hookAllMethods(cls, "setSystemExpanded", hook).size
-        } catch (t: Throwable) {
-            NotifLog.e("notif setSystemExpanded hook failed: $t")
-            0
-        }
+        val bound = SafeHooks.hookAllMethods("NotifHooks.setSystemExpanded", cls, "setSystemExpanded", hook)
         NotifLog.i("notif shade hook bound=$bound")
     }
 
@@ -289,7 +279,9 @@ class NotifHooks(private val prefs: PrefsBridge) {
         }
         val hook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "NotifHooks.isExpanded", "before", enabled = { EngineGate.ready },
+                ) {
                     if (param.args.getOrNull(0) == true) return
                     val row = param.thisObject ?: return
                     // Hot path (measure/scroll call this constantly): the cheap field read
@@ -306,39 +298,29 @@ class NotifHooks(private val prefs: PrefsBridge) {
                         NotifLog.d { "ls gate flip key=$key" }
                     }
                     logOutcome("isExpanded(false)", result)
-                } catch (t: Throwable) {
-                    NotifLog.e("notif ls gate hook failed: $t")
                 }
             }
         }
-        try {
-            XposedBridge.hookMethod(method, hook)
+        if (SafeHooks.hookMethod("NotifHooks.isExpanded", method, hook) != null) {
             NotifLog.i("notif ls gate installed")
-        } catch (t: Throwable) {
-            NotifLog.e("notif ls gate hook failed: $t")
         }
     }
 
     private fun installResetUserExpansion(cls: Class<*>, core: ExpandEngine) {
         val hook = object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
-                try {
+                SafeHooks.run(
+                    "NotifHooks.resetUserExpansion", "after", enabled = { EngineGate.ready },
+                ) {
                     val row = param.thisObject ?: return
                     val key = adapter.register(row) ?: return
                     val result = core.handle(CoreEvent.ResetUserExpansion(key))
                     adapter.execute(result.writes)
                     logOutcome("resetUserExpansion", result)
-                } catch (t: Throwable) {
-                    NotifLog.e("notif resetUserExpansion hook failed: $t")
                 }
             }
         }
-        val bound = try {
-            XposedBridge.hookAllMethods(cls, "resetUserExpansion", hook).size
-        } catch (t: Throwable) {
-            NotifLog.e("notif resetUserExpansion hook failed: $t")
-            0
-        }
+        val bound = SafeHooks.hookAllMethods("NotifHooks.resetUserExpansion", cls, "resetUserExpansion", hook)
         NotifLog.i("notif resetUserExpansion bound=$bound")
     }
 
