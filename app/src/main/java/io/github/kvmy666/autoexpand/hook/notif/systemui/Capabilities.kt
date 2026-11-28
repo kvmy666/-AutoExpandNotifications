@@ -134,6 +134,8 @@ class Capabilities private constructor(
     val getPinnedHeadsUpHeight: Method?,
     val resetUserExpansion: Method?,
     val onExpansionChanged: Method?,
+    val notifyHeightChanged: Method?,
+    val expansionListenerOnChanged: Method?,
     val entryGet: Method?,
 
     val fIsHeadsUp: Field?,
@@ -141,6 +143,7 @@ class Capabilities private constructor(
     val fUserExpanded: Field?,
     val fHasUserChangedExpansion: Field?,
     val fExpandedWhenPinned: Field?,
+    val fExpansionChangedListener: Field?,
     val fExpandClickListener: Field?,
     val arrowOnClick: Method?,
     val fChildrenContainer: Field?,
@@ -302,6 +305,17 @@ class Capabilities private constructor(
                 listOf(java.lang.Boolean.TYPE, java.lang.Boolean.TYPE),
                 java.lang.Void.TYPE, listOf("onexpansionchanged"),
             )
+            // ExpandableNotificationRow.java:1627 `notifyHeightChanged(boolean)`.
+            val notifyHeightChanged = method(
+                row, listOf("notifyHeightChanged"), listOf(java.lang.Boolean.TYPE),
+                java.lang.Void.TYPE, listOf("notifyheightchanged"),
+            )
+            // ExpandableNotificationRow.java:168/296-299: the field and its listener call.
+            val fExpansionChangedListener = field(row, listOf("mExpansionChangedListener"))
+            val expansionListenerOnChanged = fExpansionChangedListener?.type?.let {
+                method(it, listOf("onExpansionChanged"), listOf(java.lang.Boolean.TYPE),
+                    java.lang.Void.TYPE, listOf("onexpansionchanged"))
+            }
             val pinnedStatusIsPinned = load(
                 cl, "com.android.systemui.statusbar.notification.headsup.PinnedStatus"
             )?.let { anyMethod(it, "isPinned", 0) }
@@ -386,6 +400,12 @@ class Capabilities private constructor(
                 Piece("pinnedStatus", false, pinnedStatusIsPinned != null, listOf("PinnedStatus.isPinned()")),
                 Piece("expandedWhenPinnedField", false, field(row, listOf("mExpandedWhenPinned")) != null,
                     listOf("mExpandedWhenPinned")),
+                Piece("notifyHeightChanged", false, notifyHeightChanged != null,
+                    listOf("notifyHeightChanged(boolean)")),
+                Piece("expansionChangedListener", false, fExpansionChangedListener != null,
+                    listOf("mExpansionChangedListener")),
+                Piece("expansionListenerOnChanged", false, expansionListenerOnChanged != null,
+                    listOf("OnExpansionChangedListener.onExpansionChanged(boolean)")),
                 Piece("getIntrinsicHeight", false, getIntrinsicHeight != null, listOf("getIntrinsicHeight()")),
                 Piece("getPinnedHeadsUpHeight", false, getPinnedHeadsUpHeight != null,
                     listOf("getPinnedHeadsUpHeight()", "getPinnedHeadsUpHeight(boolean)")),
@@ -477,11 +497,14 @@ class Capabilities private constructor(
                 getIntrinsicHeight = getIntrinsicHeight,
                 getPinnedHeadsUpHeight = getPinnedHeadsUpHeight, resetUserExpansion = resetUserExpansion,
                 onExpansionChanged = onExpansionChanged,
+                notifyHeightChanged = notifyHeightChanged,
+                expansionListenerOnChanged = expansionListenerOnChanged,
                 entryGet = entryGet, fIsHeadsUp = field(row, listOf("mIsHeadsUp")),
                 fOnKeyguard = field(row, listOf("mOnKeyguard")),
                 fUserExpanded = field(row, listOf("mUserExpanded")),
                 fHasUserChangedExpansion = field(row, listOf("mHasUserChangedExpansion")),
                 fExpandedWhenPinned = field(row, listOf("mExpandedWhenPinned")),
+                fExpansionChangedListener = fExpansionChangedListener,
                 fExpandClickListener = fExpandClickListener, arrowOnClick = arrowOnClick,
                 fChildrenContainer = fChildrenContainer, fAttachedChildren = fAttachedChildren,
                 capsAttachedChildren = capsAttachedChildren,

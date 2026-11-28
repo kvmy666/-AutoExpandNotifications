@@ -4,6 +4,7 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.kvmy666.autoexpand.hook.PrefsBridge
 import io.github.kvmy666.autoexpand.hook.SafeHooks
+import io.github.kvmy666.autoexpand.hook.notif.core.CoreDecision
 import io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent
 import io.github.kvmy666.autoexpand.hook.notif.core.CoreResult
 import io.github.kvmy666.autoexpand.hook.notif.core.CoreSurface
@@ -27,6 +28,13 @@ class NotifHooks(private val prefs: PrefsBridge) {
     @Volatile private var pinnedStatusHooked = false
     @Volatile private var prefsFacts = PrefsFacts(true, true, emptySet())
     @Volatile private var lastPrefsSnapshot: String? = null
+
+    // `isExpanded(boolean)` is the hottest hook (measure/scroll call it continuously). These
+    // fields throttle its logging to one line per key per state change, plus a collapsed repeat
+    // count when the state changes and an optional heartbeat every 1000 identical repeats.
+    @Volatile private var lsLoggedKey: String? = null
+    @Volatile private var lsLoggedDecision: CoreDecision? = null
+    @Volatile private var lsRepeats: Int = 0
 
     /** Install the one engine and its hooks. Called once from `MainHook`. */
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
@@ -295,14 +303,43 @@ class NotifHooks(private val prefs: PrefsBridge) {
                     }
                     if (allow) {
                         param.args[0] = true
-                        NotifLog.d { "ls gate flip key=$key" }
                     }
-                    logOutcome("isExpanded(false)", result)
+                    logLsOnce(key, result, allow)
                 }
             }
         }
         if (SafeHooks.hookMethod("NotifHooks.isExpanded", method, hook) != null) {
             NotifLog.i("notif ls gate installed")
+        }
+    }
+
+    /**
+     * Hot-path log throttle for `installIsExpanded`.
+     *
+     * Same key + same decision only bumps a counter (heartbeat every 1000 repeats). A new
+     * key/decision first flushes the previous repeat count, then logs the state once.
+     */
+    private fun logLsOnce(key: String, result: CoreResult, flip: Boolean) {
+        val decision = result.decision
+        if (key == lsLoggedKey && decision == lsLoggedDecision) {
+            lsRepeats++
+            if (lsRepeats % 1000 == 0) {
+                NotifLog.d { "ls gate repeats key=$key decision=$decision count=$lsRepeats" }
+            }
+            return
+        }
+        val prevKey = lsLoggedKey
+        val prevDecision = lsLoggedDecision
+        val prevRepeats = lsRepeats
+        if (prevKey != null && prevRepeats > 0) {
+            NotifLog.d { "ls gate repeats key=$prevKey decision=$prevDecision count=$prevRepeats" }
+        }
+        lsLoggedKey = key
+        lsLoggedDecision = decision
+        lsRepeats = 0
+        NotifLog.d {
+            "ls gate key=$key decision=$decision reason=${result.reason} flip=$flip " +
+                "writes=${result.writes.size}"
         }
     }
 

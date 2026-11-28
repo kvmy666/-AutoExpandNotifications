@@ -64,6 +64,36 @@ object ArrowIntent {
 }
 
 /**
+ * Marks the synchronous auto-HUD write that must not reach
+ * `StatusBarNotificationPresenter.onExpandClicked`.
+ *
+ * The live row's pinned branch (ExpandableNotificationRow.java:293-305) ends in
+ * `onExpandClicked(entry, z)`, and the presenter forwards to
+ * `HeadsUpManagerImpl.setExpanded(true)` (StatusBarNotificationPresenter.java:136-138), which
+ * cancels the HUD's auto-removal callback (HeadsUpManagerImpl.java:275-284). Wrapping only our
+ * own click in this scope lets the row keep its field/listener/height writes while the presenter
+ * hook drops the one call that would make the banner sticky. A real user tap runs at depth 0 and
+ * reaches the presenter untouched.
+ */
+object HudWriteScope {
+    private val depth = object : ThreadLocal<Int>() {
+        override fun initialValue(): Int = 0
+    }
+
+    fun suppressPresenter(block: () -> Unit) {
+        depth.set((depth.get() ?: 0) + 1)
+        try {
+            block()
+        } finally {
+            val d = (depth.get() ?: 0) - 1
+            depth.set(if (d > 0) d else 0)
+        }
+    }
+
+    fun isSuppressed(): Boolean = (depth.get() ?: 0) > 0
+}
+
+/**
  * The only reflection layer.
  *
  * Every field/method read and write the engine asks for happens here. The pure [ExpandEngine]
@@ -89,6 +119,8 @@ class SystemUiAdapter(
     private val summaryScanned = ConcurrentHashMap.newKeySet<String>()
     /** The key whose HUD expansion is being forced through the layout primitives. */
     @Volatile private var fallbackKey: String? = null
+    /** True only when the presenter hook installed; gates the auto-HUD arrow write. */
+    @Volatile private var presenterSuppression = false
 
     @Volatile private var powerManager: PowerManager? = null
     @Volatile private var powerContext: Context? = null
@@ -461,53 +493,150 @@ class SystemUiAdapter(
 
         val listener = caps.fExpandClickListener?.let { fieldValue(it, row, "mExpandClickListener") }
         val view = row as? View
-        if (listener != null && view != null) {
-            val clicked = try {
-                ArrowIntent.programmatic {
-                    val fast = listener as? View.OnClickListener
-                    if (fast != null) {
-                        fast.onClick(view)
-                    } else {
-                        // A ROM may declare the listener without the interface; the resolved
-                        // field type still carries onClick(View), so invoke it directly.
-                        val onClick = caps.arrowOnClick
-                            ?: throw IllegalStateException("onClick(View) unresolved")
-                        onClick.invoke(listener, view)
-                    }
-                }
-                true
-            } catch (t: Throwable) {
-                NotifLog.e("hud arrow ${verb(toggle)} failed key=$key: $t")
-                false
-            }
-            if (clicked) {
-                logHudPrimitive(key, toggle, before, "arrow")
-                return
-            }
-        } else {
-            NotifLog.d { "hud arrow listener unusable key=$key — trying view id" }
-        }
 
-        val button = findExpandButton(row as? View, 0)
-        if (button != null) {
-            try {
-                button.performClick()
-                logHudPrimitive(key, toggle, before, "viewid")
-                return
-            } catch (t: Throwable) {
-                NotifLog.e("hud view-id arrow click failed key=$key: $t")
-            }
-        }
-
-        fallbackKey = key
         if (toggle) {
+            // The user gesture may pin the banner open, so it must reach the presenter untouched.
+            if (listener != null && view != null) {
+                val clicked = try {
+                    ArrowIntent.programmatic { clickArrow(listener, view) }
+                    true
+                } catch (t: Throwable) {
+                    NotifLog.e("hud arrow ${verb(toggle)} failed key=$key: $t")
+                    false
+                }
+                if (clicked) {
+                    logHudPrimitive(key, toggle, before, "arrow")
+                    return
+                }
+            } else {
+                NotifLog.d { "hud arrow listener unusable key=$key — trying view id" }
+            }
+
+            val button = findExpandButton(row as? View, 0)
+            if (button != null) {
+                try {
+                    button.performClick()
+                    logHudPrimitive(key, toggle, before, "viewid")
+                    return
+                } catch (t: Throwable) {
+                    NotifLog.e("hud view-id arrow click failed key=$key: $t")
+                }
+            }
+
+            fallbackKey = key
             NotifLog.i(
                 "hud toggle pinned key=$key expandedWhenPinned=$before primitive=height " +
                     "reason=arrow-unavailable"
             )
-        } else {
-            NotifLog.i("hud expand pinned key=$key age=0 primitive=height reason=arrow-unavailable")
+            return
         }
+
+        // Auto/HUD write. Clicking the arrow without suppressing its presenter tail would cancel
+        // the HUD's auto-removal, so the arrow only runs inside HudWriteScope.
+        if (presenterSuppression) {
+            if (listener != null && view != null) {
+                val clicked = try {
+                    ArrowIntent.programmatic {
+                        HudWriteScope.suppressPresenter { clickArrow(listener, view) }
+                    }
+                    true
+                } catch (t: Throwable) {
+                    NotifLog.e("hud arrow ${verb(toggle)} failed key=$key: $t")
+                    false
+                }
+                if (clicked) {
+                    logHudPrimitive(key, toggle, before, "arrow")
+                    return
+                }
+            } else {
+                NotifLog.d { "hud arrow listener unusable key=$key — trying view id" }
+            }
+
+            val button = findExpandButton(row as? View, 0)
+            if (button != null) {
+                try {
+                    HudWriteScope.suppressPresenter { button.performClick() }
+                    logHudPrimitive(key, toggle, before, "viewid")
+                    return
+                } catch (t: Throwable) {
+                    NotifLog.e("hud view-id arrow click failed key=$key: $t")
+                }
+            }
+
+            fallbackKey = key
+            NotifLog.i("hud expand pinned key=$key age=0 primitive=height reason=arrow-unavailable")
+            return
+        }
+
+        // Without the presenter hook the arrow would make the banner sticky. Write the row's
+        // pinned state directly instead: field, listener, notifyHeightChanged — no presenter.
+        if (expandPinnedState(row, key, before)) return
+        fallbackKey = key
+        NotifLog.i("hud expand pinned key=$key age=0 primitive=height reason=pinned-state-unavailable")
+    }
+
+    private fun clickArrow(listener: Any, view: View) {
+        val fast = listener as? View.OnClickListener
+        if (fast != null) {
+            fast.onClick(view)
+        } else {
+            // A ROM may declare the listener without the interface; the resolved field type still
+            // carries onClick(View), so invoke it directly.
+            val onClick = caps.arrowOnClick
+                ?: throw IllegalStateException("onClick(View) unresolved")
+            onClick.invoke(listener, view)
+        }
+    }
+
+    /**
+     * Direct `ExpandableNotificationRow.java:293-305` pinned branch minus `onExpandClicked`.
+     * Sets the field, tells the expansion listener, then remeasures. Never touches the user
+     * expansion fields and never posts.
+     */
+    private fun expandPinnedState(row: Any, key: String, before: Boolean): Boolean {
+        val field = caps.fExpandedWhenPinned ?: run {
+            NotifLog.d { "hud pinned-state skipped key=$key reason=mExpandedWhenPinned missing" }
+            return false
+        }
+        val notify = caps.notifyHeightChanged ?: run {
+            NotifLog.d { "hud pinned-state skipped key=$key reason=notifyHeightChanged missing" }
+            return false
+        }
+        try {
+            field.setBoolean(row, true)
+        } catch (t: Throwable) {
+            NotifLog.e("hud pinned-state failed key=$key: $t")
+            return false
+        }
+
+        val listener = caps.fExpansionChangedListener?.let {
+            fieldValue(it, row, "mExpansionChangedListener")
+        }
+        val onChanged = caps.expansionListenerOnChanged
+        if (listener != null && onChanged != null) {
+            try {
+                onChanged.invoke(listener, true)
+            } catch (t: Throwable) {
+                NotifLog.e("hud pinned-state listener failed key=$key: $t")
+            }
+        } else {
+            NotifLog.d {
+                "hud pinned-state listener missing key=$key " +
+                    "field=${caps.fExpansionChangedListener != null} method=${onChanged != null}"
+            }
+        }
+
+        try {
+            notify.invoke(row, true)
+        } catch (t: Throwable) {
+            NotifLog.e("hud pinned-state notifyHeightChanged failed key=$key: $t")
+            return false
+        }
+        NotifLog.i(
+            "hud expand pinned key=$key age=0 primitive=pinned-state " +
+                "reason=no-presenter-suppression before=$before"
+        )
+        return true
     }
 
     private fun verb(toggle: Boolean): String = if (toggle) "toggle" else "expand"
@@ -697,10 +826,43 @@ class SystemUiAdapter(
     // ── auxiliary hooks ──────────────────────────────────────────────────────
 
     fun installAuxHooks(lpparam: XC_LoadPackage.LoadPackageParam, engine: ExpandEngine) {
+        installPresenterSuppression()
         installEntryHooks(engine)
         installGroupIntent(engine)
         installCancel(engine)
         if (!caps.arrowCapable) installHudLayoutFallback(engine)
+    }
+
+    /**
+     * Drops `StatusBarNotificationPresenter.onExpandClicked` only inside [HudWriteScope].
+     * Without this the auto-expand arrow makes the HUD sticky by cancelling its auto-removal.
+     */
+    private fun installPresenterSuppression() {
+        val method = caps.onExpandClicked ?: run {
+            presenterSuppression = false
+            NotifLog.i("hud write suppression off: presenter.onExpandClicked missing")
+            return
+        }
+        val hook = object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                SafeHooks.run(
+                    "SystemUiAdapter.onExpandClicked", "before", enabled = { EngineGate.ready },
+                ) {
+                    if (!HudWriteScope.isSuppressed()) return@run
+                    param.result = null
+                    val entry = param.args.getOrNull(0)
+                    val key = entry?.let { callString(caps.entryGetKey, it) } ?: "unknown"
+                    NotifLog.d { "hud write suppressed presenter.onExpandClicked key=$key" }
+                }
+            }
+        }
+        presenterSuppression =
+            SafeHooks.hookMethod("SystemUiAdapter.onExpandClicked", method, hook) != null
+        if (presenterSuppression) {
+            NotifLog.i("hud write suppression on: presenter.onExpandClicked")
+        } else {
+            NotifLog.i("hud write suppression off: presenter.onExpandClicked hook failed")
+        }
     }
 
     private fun installEntryHooks(engine: ExpandEngine) {
