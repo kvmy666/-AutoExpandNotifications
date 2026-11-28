@@ -230,6 +230,53 @@ class ExpandEngineContractTest : EngineContractTest({ ExpandEngineModel() }) {
     }
 
     /**
+     * H15 / KF-BUG1 — production ends the HUD with `setHeadsUp(false)`. That hook must clear our
+     * `mExpandedWhenPinned` once, leave user expansion untouched, and the following unpin must
+     * not write a second clear.
+     */
+    @Test
+    fun `HUD end clears the pin expansion once`() {
+        val e = engine()
+        val now = e.world.clock.wallClockMs
+        val note = single(whenMillis = now)
+        e.prefs(prefs())
+        e.post(note)
+        e.update(note)
+        e.hudOffer(note)
+        e.headsUp(note, true)
+        e.pinned(note, true)
+
+        val end = e.headsUp(note, false)
+        assertEquals("HUD end: the pin clear is reported", "hud-end-clear", end.reason)
+        assertEquals(
+            "HUD end: exactly one HUD pin clear",
+            1,
+            e.writes.count {
+                it.surface == Surface.HUD && it.property == "expandedWhenPinned" && it.value == false
+            },
+        )
+        assertFalse(
+            "HUD end: no SHADE user-collapse write",
+            e.writes.any { it.surface == Surface.SHADE || it.property == "userExpansion" },
+        )
+        assertFalse("HUD end: no LS write", e.writes.any { it.surface == Surface.LS })
+        assertFalse(
+            "HUD end: user expansion stays untouched",
+            rowOf(e, note.key).hasUserChangedExpansion,
+        )
+
+        e.pinned(note, false)
+        assertFalse(
+            "HUD end: the following unpin does not clear a second time",
+            e.writes.any { it.surface == Surface.HUD && it.property == "expandedWhenPinned" },
+        )
+        assertFalse(
+            "HUD end: the unpin keeps user expansion untouched",
+            rowOf(e, note.key).hasUserChangedExpansion,
+        )
+    }
+
+    /**
      * D17 / D18 / H24 / H25 — old rows must not self-expand.
      *
      * Owner expectation: only the newest key is expanded; a render of an older row changes

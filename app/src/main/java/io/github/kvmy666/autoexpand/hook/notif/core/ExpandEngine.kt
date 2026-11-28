@@ -484,11 +484,10 @@ class ExpandEngine(
     /** HUD `setHeadsUp(boolean)`. It starts/marks the lifecycle; the arrow is a fallback only. */
     private fun onHeadsUp(key: String, up: Boolean): CoreResult {
         if (internalKey(key)) return internal(key, "core.HeadsUp")
+        // Production ends the HUD from `setHeadsUp(false)`, not from a separate HudEnd event, so
+        // the pin clear must ride on this hook too. onHudEnd is idempotent with Pinned(false).
+        if (!up) return onHudEnd(key)
         val s = world.snapshot(key)
-        if (!up) {
-            huds.end(key)
-            return result(CoreDecision.NOOP, "headsup-end", "core.HeadsUp", "headsup down key=$key")
-        }
 
         val lc = if (s != null) {
             huds.offer(key, s.pkg, s.groupKey, s.whenMillis, HudPhase.SHOWN)
