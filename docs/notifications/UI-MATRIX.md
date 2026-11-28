@@ -2,10 +2,10 @@
 
 Code: `7e343a4` + this MATRIX2 docs commit. Every row with a sha256 was measured by
 `Capabilities.buildForTest` — the engine's own presence-only resolver (`VendorProbeTest`) — against a
-decoded vendor APK; no second name list exists. MATRIX2 added 23 vendor UIs (Samsung One UI 7,
-HyperOS 2, OxygenOS/ColorOS/realme UI 15, Pixel 15/16, Funtouch 15, Meizu Flyme 12, Honor 9/10,
-Motorola 15/16, Nothing 3/4, nubia RedMagicOS 10, Asus 15/16, Sony 15/16, Lenovo ZUI 15, Fairphone 6)
-and re-ran the probe. **No engine behaviour changed and no catalog name was added**: every proven
+decoded vendor APK; no second name list exists. MATRIX2 probed 23 vendor UI sections, 22 of them new
+(Samsung One UI 7, HyperOS 2, OxygenOS/ColorOS/realme UI 15, Pixel 15/16, Funtouch 15, Meizu Flyme 12,
+Honor 9/10, Motorola 15/16, Nothing 3/4, nubia RedMagicOS 10, Asus 15/16, Sony 15/16, Lenovo ZUI 15,
+Fairphone 6) plus MATRIX1's One UI 8.5, and re-ran the probe. **No engine behaviour changed and no catalog name was added**: every proven
 replacement is a signature/identity change, not a name-only resolution (§5).
 
 ## 1. Tier rule
