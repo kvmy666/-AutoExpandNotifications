@@ -591,10 +591,10 @@ class SystemUiAdapter(
             return
         }
         if (!callBool(caps.isChildInGroup, row)) {
-            logOnce("group.childLayout.notChild") {
-                "group child layout skipped key=$key reason=isChildInGroup=false"
-            }
-            return
+            // The row reports false during the group re-parent window — the exact frame this
+            // repair targets. The core only writes reselects for children of childrenOf(), so
+            // proceed instead of skipping the layout heal.
+            NotifLog.d { "group child layout key=$key isChildInGroup=false; reselecting anyway" }
         }
         val content = fieldValue(field, row, "mPrivateLayout") ?: run {
             logOnce("group.childLayout.content:$key") {

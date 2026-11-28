@@ -747,6 +747,7 @@ class ExpandEngine(
         if (internalKey(key)) return internal(key, "core.Swipe")
         val s = world.snapshot(key) ?: return noop("swipe-no-snapshot", "core.Swipe", key)
         if (s.isSummaryRow()) {
+            if (!prefs.groupParentsEnabled) return skip("groupparentsoff", "core.Swipe", key)
             val expanded = !s.groupExpanded
             val childWrites =
                 if (expanded && prefs.groupChildrenEnabled) {

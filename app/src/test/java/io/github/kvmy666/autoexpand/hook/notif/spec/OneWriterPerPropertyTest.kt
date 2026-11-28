@@ -80,6 +80,8 @@ class OneWriterPerPropertyTest {
             EngineEvent.UserArrow(kid),
             EngineEvent.UserGroupToggle(group, false),
             EngineEvent.SystemGroupSetExpanded(group, true, true),
+            EngineEvent.Swipe(group),
+            EngineEvent.Swipe(group),
             EngineEvent.ResetUserExpansion(note),
             EngineEvent.Cancel(note),
             EngineEvent.Swipe(note),
@@ -99,6 +101,52 @@ class OneWriterPerPropertyTest {
             val duplicates = e.writes.groupBy { it.propertyId }.filterValues { it.size > 1 }
             assertTrue("$name wrote ${duplicates.keys} more than once", duplicates.isEmpty())
         }
+    }
+
+    @Test
+    fun `group swipe is gated by the parents preference`() {
+        val e = ExpandEngineModel()
+        val now = e.world.clock.wallClockMs
+        val group = FakeEntry(
+            key = "0|com.app|g:swipe-off",
+            summaryKey = "0|com.app|g:swipe-off",
+            isSummary = true,
+            pkg = "com.app",
+            groupKey = "0|com.app|g:swipe-off",
+            whenMillis = now,
+            postTime = now,
+        )
+        val kid = FakeEntry(
+            key = "${group.key}|kid",
+            summaryKey = group.key,
+            pkg = "com.app",
+            groupKey = group.groupKey,
+            whenMillis = now,
+            postTime = now,
+        )
+        e.handle(
+            EngineEvent.Prefs(
+                PrefsFacts(
+                    shadeEnabled = true,
+                    lockscreenEnabled = true,
+                    excludedApps = emptySet(),
+                    groupParentsEnabled = false,
+                    groupChildrenEnabled = false,
+                ),
+            ),
+        )
+        e.handle(EngineEvent.Post(group))
+        e.handle(EngineEvent.Post(kid))
+        e.handle(EngineEvent.Update(kid))
+
+        val out = e.handle(EngineEvent.Swipe(group))
+        assertEquals("the swipe is skipped", SpecDecision.SKIP, out.decision)
+        assertTrue(
+            "the reason names the parents gate",
+            out.reason.contains("groupparentsoff"),
+        )
+        assertEquals("no GROUP write", 0, e.writes.count { it.surface == Surface.GROUP })
+        assertEquals("no reselect write", 0, e.writes.count { it.property == "reselectLayout" })
     }
 
     @Test
