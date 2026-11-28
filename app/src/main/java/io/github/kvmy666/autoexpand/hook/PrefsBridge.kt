@@ -73,7 +73,11 @@ class PrefsBridge {
         val now = System.currentTimeMillis()
         if (now - lastCacheTime < CACHE_INTERVAL_MS) return
         lastCacheTime = now
-        try { xprefs.reload() } catch (_: Throwable) {}
+        try {
+            xprefs.reload()
+        } catch (t: Throwable) {
+            Log.d("Snapper", "xprefs.reload failed: ${t.javaClass.simpleName}")
+        }
         loadFilePrefs()
     }
 
@@ -162,7 +166,9 @@ class PrefsBridge {
                         setResultCode(android.app.Activity.RESULT_OK)
                         setResultData("alive")
                         Log.d("Snapper", "DIAG: module ping answered")
-                    } catch (_: Throwable) {}
+                    } catch (t: Throwable) {
+                        Log.d("Snapper", "module ping reply failed: ${t.javaClass.simpleName}")
+                    }
                 }
             }, filter, Context.RECEIVER_EXPORTED)
             Log.d("Snapper", "DIAG: module ping receiver registered")

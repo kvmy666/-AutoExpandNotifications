@@ -46,7 +46,11 @@ class KeepScreenOnController(private val prefs: PrefsBridge) {
                     Log.d("Snapper", "DIAG: keepScreenOn overlay ADDED")
                 } else {
                     keepScreenOnView?.let {
-                        try { wm.removeView(it) } catch (_: Throwable) {}
+                        try {
+                            wm.removeView(it)
+                        } catch (t: Throwable) {
+                            Log.d("Snapper", "keepScreenOn remove failed: ${t.javaClass.simpleName}")
+                        }
                         keepScreenOnView = null
                         Log.d("Snapper", "DIAG: keepScreenOn overlay REMOVED")
                     }

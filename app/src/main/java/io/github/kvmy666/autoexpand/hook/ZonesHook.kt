@@ -98,7 +98,9 @@ class ZonesHook(private val prefs: PrefsBridge) {
                     "gesture=$side/$suffix\nactionKey=$actionKey\n" +
                     "shortcutData=$shortcutData\nactionType=${action::class.simpleName}\n"
                 )
-            } catch (_: Throwable) {}
+            } catch (t: Throwable) {
+                Log.d("Zones", "shortcut diag write failed: ${t.javaClass.simpleName}")
+            }
         }
         if (prefs.getStringPref("zones_haptic_enabled", "1") == "1") {
             try {
@@ -109,7 +111,9 @@ class ZonesHook(private val prefs: PrefsBridge) {
                 else
                     android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK)
                 vib.vibrate(effect)
-            } catch (_: Throwable) {}
+            } catch (t: Throwable) {
+                Log.d("Zones", "haptic failed: ${t.javaClass.simpleName}")
+            }
         }
         ActionDispatcher.dispatch(action, ctx)
     }
