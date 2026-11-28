@@ -560,8 +560,28 @@ class SystemUiAdapter(
         try {
             method.invoke(row, value)
             NotifLog.d { "shade isSystemExpanded=$value key=$key" }
+            if (value) reselectGroupChildLayout(row, key)
         } catch (t: Throwable) {
             NotifLog.e("shade setSystemExpanded failed key=$key: $t")
+        }
+    }
+
+    /**
+     * PL-09: a group child can paint the stale single-line card on the frame its group opens.
+     * Re-running the content view's own `selectLayout(false, true)` once, after the child's
+     * `isSystemExpanded=true` write, lets SystemUI recompute the layout from the new state. Only
+     * the children-ON expansion write reaches here; the children-OFF path returns a collapse.
+     */
+    private fun reselectGroupChildLayout(row: Any, key: String) {
+        val select = caps.selectLayout ?: return
+        val field = caps.fPrivateLayout ?: return
+        if (!callBool(caps.isChildInGroup, row)) return
+        val content = fieldValue(field, row, "mPrivateLayout") ?: return
+        try {
+            select.invoke(content, false, true)
+            NotifLog.d { "group child layout key=$key selectLayout" }
+        } catch (t: Throwable) {
+            NotifLog.e("group child layout reselect failed key=$key: $t")
         }
     }
 
