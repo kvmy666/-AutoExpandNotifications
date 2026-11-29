@@ -25,6 +25,7 @@ import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The user's arrow gesture, tracked with a thread-local depth.
@@ -172,6 +173,12 @@ class SystemUiAdapter(
     @Volatile private var runtimeReady = false
 
     private val logged = ConcurrentHashMap.newKeySet<String>()
+    /** Reflected calls that only ever throw on this build (the other A16/17 identity mode). */
+    private val deadCalls = DeadCallLatch()
+    /** `setIsExpanded(true)` events and engine scans since the last close; reported at close (PERF1). */
+    private val shadeOpenEvents = AtomicInteger()
+    private val shadeSessionScans = AtomicInteger()
+    private val shadeSession = ShadeSessionGate()
 
     private val notificationWhen: Field? by lazy {
         try {
@@ -284,7 +291,11 @@ class SystemUiAdapter(
 
     private fun noteSummary(key: String, row: Any) {
         if (!rowIsSummary(row)) return
-        val pkg = rowPackage(row) ?: return
+        noteSummaryKey(key, rowPackage(row))
+    }
+
+    private fun noteSummaryKey(key: String, pkg: String?) {
+        if (pkg == null) return
         summaryKeys.computeIfAbsent(pkg) { ConcurrentHashMap.newKeySet() }.add(key)
     }
 
@@ -298,11 +309,13 @@ class SystemUiAdapter(
     override fun summaries(): List<RowSnapshot> {
         val out = ArrayList<RowSnapshot>()
         val seen = HashSet<String>()
+        // `isInteractive` is a binder call; read it once per scan, not once per row.
+        val dozing = isDozing()
         for (ref in rows.values.toList()) {
             val row = ref.get() ?: continue
             val view = row as? View
             if (view != null && !view.isAttachedToWindow) continue
-            val snap = snapshot(row) ?: continue
+            val snap = snapshot(row, dozing) ?: continue
             if (!(snap.isGroupSummary || snap.isSummaryWithChildren)) continue
             if (snap.onKeyguard) continue
             if (!seen.add(snap.key)) continue
@@ -311,7 +324,7 @@ class SystemUiAdapter(
         return out
     }
 
-    fun snapshot(row: Any): RowSnapshot? {
+    fun snapshot(row: Any, dozing: Boolean = isDozing()): RowSnapshot? {
         val identity = identityOfRow(row)
         val entry = identity.entry
         val sbn = sbnOfIdentity(identity) ?: return null
@@ -320,8 +333,16 @@ class SystemUiAdapter(
         // core may write one of their keys, so the row has to be resolvable by key afterwards.
         if (entry != null && entries[key]?.get() !== entry) entries[key] = WeakReference(entry)
         if (rows[key]?.get() !== row) rows[key] = WeakReference(row)
-        noteSummary(key, row)
         val pkg = callString(caps.sbnPackage, sbn)
+        val notification = callAny(caps.sbnNotification, sbn)
+        val postTime = callLong(caps.sbnPostTime, sbn)
+        val whenRaw = notification?.let { longField(notificationWhen, it, "Notification.when") } ?: 0L
+        val flags = notification?.let { intField(notificationFlags, it, "Notification.flags") } ?: 0
+        val whenMillis = if (whenRaw > 0L) whenRaw else postTime
+        val isSummary = (flags and Notification.FLAG_GROUP_SUMMARY) != 0
+        // The summary registry needs the two facts this snapshot just read; resolving them
+        // again through `rowIsSummary` cost one more identity lookup per row per scan (PERF1).
+        if (isSummary) noteSummaryKey(key, pkg)
         val rawGroupKey = callString(caps.sbnGroupKey, sbn)
         val pipelineGrouped = pipelineGroupedOf(identity)
         val parentSummary = parentRowIsSummary(identity)
@@ -339,12 +360,6 @@ class SystemUiAdapter(
         // not mistaken for a standalone and promoted over the fresh one. Frozen on legacy builds.
         val groupPeer = rememberGroupPeer(pkg, groupKey, key)
         val pkgSummary = basePkgSummary || groupPeer
-        val notification = callAny(caps.sbnNotification, sbn)
-        val postTime = callLong(caps.sbnPostTime, sbn)
-        val whenRaw = notification?.let { longField(notificationWhen, it, "Notification.when") } ?: 0L
-        val flags = notification?.let { intField(notificationFlags, it, "Notification.flags") } ?: 0
-        val whenMillis = if (whenRaw > 0L) whenRaw else postTime
-        val isSummary = (flags and Notification.FLAG_GROUP_SUMMARY) != 0
         val expanded = if (caps.isExpandedArg != null) {
             callBool(caps.isExpandedArg, row, true)
         } else {
@@ -376,15 +391,17 @@ class SystemUiAdapter(
             // view-id/height fallbacks because the core is allowed to emit the arrow write.
             arrowPresent = caps.fExpandClickListener != null,
             childCount = attachedChildren(row).size,
-            isDozing = isDozing(),
+            isDozing = dozing,
         )
     }
 
     override fun childrenOf(summaryKey: String): List<RowSnapshot> {
         val row = rowFor(summaryKey) ?: return emptyList()
         val out = ArrayList<RowSnapshot>()
+        // `isInteractive` is a binder call; read it once per scan, not once per child row.
+        val dozing = isDozing()
         for (child in attachedChildren(row)) {
-            snapshot(child)?.let { out += it }
+            snapshot(child, dozing)?.let { out += it }
         }
         return out
     }
@@ -417,16 +434,31 @@ class SystemUiAdapter(
      * Resolves the row's identity carriers from whichever shape the process has:
      * `getEntry()/getEntryLegacy()` (Oplus/A15), `getEntryAdapter()` or `mEntryAdapter` →
      * `EntryAdapter.getEntry()` (A16/17), then the raw `NotificationEntry.row` field.
+     *
+     * A16/17 ships both carriers, but each process asserts that only one "mode" is live; the
+     * other getter throws on every call. A throw builds a stack trace, and asking the dead
+     * getter for every row dominated the shade-open frame (PERF1: 43 % inclusive on OOS16).
+     * Ask the mode the resolved capability shape proves live first and do not ask the other
+     * one after it answered. [DeadCallLatch] stays as the safety net for any residual shape.
      */
     private fun identityOfRow(row: Any): Identity {
-        val direct = caps.entryGet?.let { callAny(it, row) }
-        val adapter = caps.entryGetAdapter?.let { callAny(it, row) }
-            ?: caps.fEntryAdapter?.let { fieldValue(it, row, "mEntryAdapter") }
-        val entry = direct
-            ?: adapter?.let { callAny(caps.adapterGetEntry, it) }
+        if (caps.identityV2) {
+            val adapter = adapterOfRow(row)
+            val entry = adapter?.let { callAny(caps.adapterGetEntry, it) }
+                ?: caps.fRowEntry?.let { fieldValue(it, row, "mEntry") }
+                ?: caps.entryGet?.let { callAny(it, row) }
+            return Identity(entry, adapter, row)
+        }
+        val entry = caps.entryGet?.let { callAny(it, row) }
             ?: caps.fRowEntry?.let { fieldValue(it, row, "mEntry") }
-        return Identity(entry, adapter, row)
+        if (entry != null) return Identity(entry, null, row)
+        val adapter = adapterOfRow(row)
+        return Identity(adapter?.let { callAny(caps.adapterGetEntry, it) }, adapter, row)
     }
+
+    private fun adapterOfRow(row: Any): Any? =
+        caps.entryGetAdapter?.let { callAny(it, row) }
+            ?: caps.fEntryAdapter?.let { fieldValue(it, row, "mEntryAdapter") }
 
     /** Accepts either a NotificationEntry or an EntryAdapter (the A16/17 HUD/presenter arg). */
     private fun identityOfEntry(obj: Any): Identity {
@@ -1495,6 +1527,14 @@ class SystemUiAdapter(
                     val result = engine.handle(
                         io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent.SessionEnd("collapseGroups")
                     )
+                    // The shade stack calls setIsExpanded(true) every animation frame. Log the
+                    // event/scan budget at close: scans must be 1 per open (PERF1).
+                    shadeSession.onShadeClosed()
+                    val events = shadeOpenEvents.getAndSet(0)
+                    val scans = shadeSessionScans.getAndSet(0)
+                    if (events > 0) {
+                        NotifLog.i("shade open session events=$events scans=$scans")
+                    }
                     NotifLog.d {
                         "group session end decision=${result.decision} reason=${result.reason}"
                     }
@@ -1520,7 +1560,10 @@ class SystemUiAdapter(
                 SafeHooks.run(
                     "SystemUiAdapter.setIsExpanded", "after", enabled = { EngineGate.ready },
                 ) {
-                    if (param.args.getOrNull(0) != true) return@run
+                    val expanded = param.args.getOrNull(0) == true
+                    if (expanded) shadeOpenEvents.incrementAndGet()
+                    if (!shadeSession.onExpanded(expanded)) return@run
+                    shadeSessionScans.incrementAndGet()
                     val r = engine.handle(
                         io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent.SessionStart("shade-open")
                     )
@@ -1666,11 +1709,15 @@ class SystemUiAdapter(
     private fun callAny(method: Method?, target: Any?, vararg args: Any?): Any? {
         method ?: return null
         target ?: return null
+        if (deadCalls.isDead(method)) return null
         return try {
-            method.invoke(target, *args)
+            method.invoke(target, *args).also { deadCalls.onSuccess(method) }
         } catch (t: Throwable) {
             logOnce("call:${method.declaringClass.simpleName}.${method.name}") {
                 "call ${method.name} failed: ${t.javaClass.simpleName}"
+            }
+            if (deadCalls.onFailure(method)) {
+                NotifLog.i("call ${method.declaringClass.simpleName}.${method.name} never answers — skipped from now on")
             }
             null
         }

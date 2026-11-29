@@ -66,6 +66,59 @@ class EntryIdentityShapeTest {
             expectPinnedMethod = false)
     }
 
+    @Test
+    fun oos16LegacyModeNeverAsksTheAssertingAdapterGetter() {
+        val shape = Shape.oos16LegacyAdapterThrows()
+        val loader = compileAndLoad(shape)
+        val caps = Capabilities.buildForTest(loader)
+        assertTrue("legacy identity mode", !caps.identityV2)
+        val row = newRow(loader, shape)
+        val entry = newEntry(loader, shape)
+        entry.javaClass.getField("mSbn").set(entry, statusBarNotification())
+        entry.javaClass.getField("row").set(entry, row)
+        row.javaClass.getField("mEntry").set(row, entry)
+        val adapterCls = loader.loadClass(ADAPTER_IMPL)
+        row.javaClass.getField("mEntryAdapter").set(
+            row,
+            adapterCls.getConstructor(loader.loadClass(ENTRY), loader.loadClass(ROW))
+                .newInstance(entry, row),
+        )
+        val sut = SystemUiAdapter(PrefsBridge())
+        sut.bindCapabilitiesForTest(caps)
+        assertEquals("0|pkg|1|null|1000", sut.register(row))
+        repeat(4) { sut.snapshot(row) }
+        assertEquals(
+            "the adapter getter must stay untouched when the legacy entry answered",
+            0, row.javaClass.getField("adapterCalls").getInt(row),
+        )
+    }
+
+    @Test
+    fun a17AdapterModeNeverAsksTheAssertingLegacyGetter() {
+        val shape = Shape.a17EntryThrows()
+        val loader = compileAndLoad(shape)
+        val caps = Capabilities.buildForTest(loader)
+        assertTrue("adapter identity mode", caps.identityV2)
+        val row = newRow(loader, shape)
+        val entry = newEntry(loader, shape)
+        entry.javaClass.getField("mSbn").set(entry, statusBarNotification())
+        entry.javaClass.getField("row").set(entry, row)
+        val adapterCls = loader.loadClass(ADAPTER_IMPL)
+        row.javaClass.getField("mEntryAdapter").set(
+            row,
+            adapterCls.getConstructor(loader.loadClass(ENTRY), loader.loadClass(ROW))
+                .newInstance(entry, row),
+        )
+        val sut = SystemUiAdapter(PrefsBridge())
+        sut.bindCapabilitiesForTest(caps)
+        assertEquals("0|pkg|1|null|1000", sut.register(row))
+        repeat(4) { sut.snapshot(row) }
+        assertEquals(
+            "the legacy getter must stay untouched when the adapter answered",
+            0, row.javaClass.getField("entryCalls").getInt(row),
+        )
+    }
+
     private fun verify(
         shape: Shape,
         expectRowSetHeadsUp: Boolean,
@@ -188,6 +241,8 @@ class EntryIdentityShapeTest {
         val baseShowNotification: Boolean,
         val binderUpdate: Boolean,
         val removeAlt: Boolean,
+        val adapterGetThrows: Boolean = false,
+        val entryGetThrows: Boolean = false,
     ) {
         val entryShape: Boolean get() = !adapterShape && !entryHasGetSbn
 
@@ -236,6 +291,26 @@ class EntryIdentityShapeTest {
                 groupAdapterSig = false, presenter3arg = false, notifyReason = false,
                 pinnedMethod = false, showNotification = "none", baseShowNotification = true,
                 binderUpdate = false, removeAlt = false,
+            )
+
+            /** OOS16: the legacy entry answers; `getEntryAdapter` asserts new mode on every call. */
+            fun oos16LegacyAdapterThrows() = Shape(
+                name = "oos16-legacy-throw", adapterShape = true, rowHasGetEntry = true,
+                rowHasEntryField = true, rowHasAdapter = true, entryHasGetKey = true,
+                entryHasGetSbn = true, rowHasSetHeadsUp = true, entryHasSetHeadsUp = false,
+                groupAdapterSig = false, presenter3arg = false, notifyReason = false,
+                pinnedMethod = true, showNotification = "none", baseShowNotification = false,
+                binderUpdate = false, removeAlt = false, adapterGetThrows = true,
+            )
+
+            /** A17: the adapter answers; legacy `getEntry` asserts new mode on every call. */
+            fun a17EntryThrows() = Shape(
+                name = "a17-entry-throw", adapterShape = true, rowHasGetEntry = true,
+                rowHasEntryField = false, rowHasAdapter = true, entryHasGetKey = false,
+                entryHasGetSbn = false, rowHasSetHeadsUp = false, entryHasSetHeadsUp = true,
+                groupAdapterSig = true, presenter3arg = true, notifyReason = true,
+                pinnedMethod = false, showNotification = "none", baseShowNotification = false,
+                binderUpdate = true, removeAlt = true, entryGetThrows = true,
             )
         }
     }
@@ -463,8 +538,28 @@ class EntryIdentityShapeTest {
                 public void setUserExpanded(boolean z) { setUserExpanded(z, false); }
                 public void addChildNotification(ExpandableNotificationRow row, int i) { }
         """)
-        if (shape.rowHasGetEntry) append("    public NotificationEntry getEntry() { return mEntry; }\n")
-        if (shape.rowHasAdapter) append("    public EntryAdapter getEntryAdapter() { return mEntryAdapter; }\n")
+        if (shape.rowHasGetEntry) {
+            if (shape.entryGetThrows) {
+                append("    public int entryCalls;\n")
+                append(
+                    "    public NotificationEntry getEntry() { entryCalls++; " +
+                        "throw new IllegalStateException(\"unsafeAssertInNewMode\"); }\n"
+                )
+            } else {
+                append("    public NotificationEntry getEntry() { return mEntry; }\n")
+            }
+        }
+        if (shape.rowHasAdapter) {
+            if (shape.adapterGetThrows) {
+                append("    public int adapterCalls;\n")
+                append(
+                    "    public EntryAdapter getEntryAdapter() { adapterCalls++; " +
+                        "throw new IllegalStateException(\"unsafeAssertInNewMode\"); }\n"
+                )
+            } else {
+                append("    public EntryAdapter getEntryAdapter() { return mEntryAdapter; }\n")
+            }
+        }
         if (shape.rowHasSetHeadsUp) append("    public void setHeadsUp(boolean up) { mIsHeadsUp = up; }\n")
         if (shape.pinnedMethod) append("    public void setPinnedStatus(PinnedStatus p) { }\n")
         if (shape.notifyReason) {
