@@ -1,5 +1,6 @@
 package io.github.kvmy666.autoexpand.report
 
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagLogRow
 import io.github.kvmy666.autoexpand.selftest.LogLine
 import io.github.kvmy666.autoexpand.selftest.SelfTestId
 import io.github.kvmy666.autoexpand.selftest.SelfTestResult
@@ -21,6 +22,8 @@ class ReportZipTest {
         ),
         diagnosis: List<Diagnosis> = emptyList(),
         logcat: List<LogLine> = listOf(LogLine(1_000L, "AENotif", "caps family=oplus")),
+        ring: List<DiagLogRow> = emptyList(),
+        verdict: ReportVerdict? = null,
     ) = ReportInput(
         device = DeviceFacts("OnePlus", "CPH2747", "16", 36,
             "CPH2747_16.0.9.400(EX01)", "4.0.0", 40000, "16.99.12"),
@@ -32,6 +35,8 @@ class ReportZipTest {
         moduleLog = logcat.filter { it.tag == "AENotif" },
         logcat = logcat,
         generatedAt = 1_000L,
+        ring = ring,
+        verdict = verdict,
     )
 
     private fun entries(data: ByteArray): LinkedHashMap<String, String> {
@@ -100,6 +105,47 @@ class ReportZipTest {
         assertTrue(all.contains("hud-single PASS"))
         assertTrue(all.contains("1. [HIGH] HUD_single_failed"))
         assertTrue(all.contains("code=selftest:hud-single"))
+    }
+
+    @Test
+    fun theRingIsTheRequiredModuleLogAndRootLogcatIsOptional() {
+        val data = ReportZip.bytes(input(
+            logcat = emptyList(),
+            ring = listOf(DiagLogRow(5L, 'I', "notif engine installed family=oplus")),
+        ))
+        val files = entries(data)
+        val manifest = files["manifest.txt"]!!
+        assertTrue(manifest.contains("section=module-log status=OK"))
+        assertTrue(manifest.contains("section=logcat status=OPTIONAL"))
+        assertTrue(files["module-log.txt"]!!.contains("engine installed"))
+    }
+
+    @Test
+    fun verdictFactsAreInTheManifest() {
+        val verdict = ReportVerdict(
+            live = true, family = "oplus", capsOk = 38, capsTotal = 40,
+            capsMissingRequired = 0, hooksBound = 24, hooksFailed = 1,
+            applied = 3, skipped = 2, failed = 0, pid = 1234, startedAtMs = 99L,
+        )
+        val manifest = entries(ReportZip.bytes(input(verdict = verdict)))["manifest.txt"]!!
+        assertTrue(manifest.contains("verdict=live=1 family=oplus"))
+        assertTrue(manifest.contains("caps=ok=38/40"))
+        assertTrue(manifest.contains("hooks=bound=24 failed=1"))
+        assertTrue(manifest.contains("counters=applied=3 skipped=2 failed=0"))
+        assertTrue(manifest.contains("pid=1234 startedAt=99"))
+    }
+
+    @Test
+    fun ringTextIsRedactedLikeEveryOtherSection() {
+        val key = "0|com.whatsapp|1|private-tag|10385"
+        val data = ReportZip.bytes(input(
+            logcat = emptyList(),
+            ring = listOf(DiagLogRow(5L, 'I', "hud pinned key=$key")),
+        ))
+        val ringText = entries(data)["module-log.txt"]!!
+        assertFalse(ringText.contains(key))
+        assertFalse(ringText.contains("private-tag"))
+        assertTrue(ringText.contains("com.whatsapp#"))
     }
 
     @Test

@@ -8,6 +8,10 @@ data class ReportPersisted(
     val ledger: ReportLedgerState = ReportLedgerState(),
     val lastReportAt: Long? = null,
     val lastTicket: String = "",
+    /** Last SystemUI hook-ready event; the liveness gate pins the dump to this process. */
+    val hookSignal: HookSignal? = null,
+    /** Identities whose first "works or errors" pulse has been delivered. */
+    val firstPulseIdentities: List<String> = emptyList(),
 )
 
 interface ReportStateStore {
@@ -40,7 +44,18 @@ class PrefsReportStore(context: Context) : ReportStateStore {
         ),
         lastReportAt = prefs.getLong(KEY_LAST, 0L).takeIf { it > 0L },
         lastTicket = prefs.getString(KEY_TICKET, "").orEmpty(),
+        hookSignal = hookSignal(),
+        firstPulseIdentities = decodeList(
+            prefs.getString(KEY_FIRST_IDENTITIES, ""),
+            ReportLedger.MAX_FIRST_IDENTITIES,
+        ),
     )
+
+    private fun hookSignal(): HookSignal? {
+        val pid = prefs.getInt(KEY_HOOK_PID, 0)
+        val startedAt = prefs.getLong(KEY_HOOK_STARTED, 0L)
+        return if (pid > 0 && startedAt > 0L) HookSignal(pid, startedAt) else null
+    }
 
     override fun save(state: ReportPersisted) {
         val editor = prefs.edit()
@@ -51,6 +66,20 @@ class PrefsReportStore(context: Context) : ReportStateStore {
             .putInt(KEY_SENDS, state.ledger.sendsToday)
             .putInt(KEY_OVERFLOW, state.ledger.overflow)
             .putString(KEY_TICKET, state.lastTicket)
+            .putString(
+                KEY_FIRST_IDENTITIES,
+                state.firstPulseIdentities.takeLast(ReportLedger.MAX_FIRST_IDENTITIES)
+                    .joinToString("\n"),
+            )
+        val signal = state.hookSignal
+        if (signal != null) {
+            editor.putInt(KEY_HOOK_PID, signal.pid)
+                .putLong(KEY_HOOK_STARTED, signal.startedAtMs)
+        } else {
+            editor.remove(KEY_HOOK_PID).remove(KEY_HOOK_STARTED)
+        }
+        // The 4.1.0 boolean flag cannot name an identity; the identity list replaces it.
+        editor.remove(KEY_LEGACY_FIRST_DONE)
         state.lastReportAt?.let { editor.putLong(KEY_LAST, it) } ?: editor.remove(KEY_LAST)
         when (state.consent) {
             ConsentState.YES -> editor.putString(KEY_CONSENT, "yes")
@@ -105,5 +134,9 @@ class PrefsReportStore(context: Context) : ReportStateStore {
         const val KEY_OVERFLOW = "overflow"
         const val KEY_LAST = "last_report_at"
         const val KEY_TICKET = "last_ticket"
+        const val KEY_HOOK_PID = "hook_pid"
+        const val KEY_HOOK_STARTED = "hook_started_at"
+        const val KEY_FIRST_IDENTITIES = "first_pulse_identities"
+        const val KEY_LEGACY_FIRST_DONE = "first_pulse_done"
     }
 }

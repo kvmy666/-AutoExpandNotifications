@@ -5,6 +5,7 @@ import io.github.kvmy666.autoexpand.hook.notif.diag.CapsRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.CounterRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.DecisionRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagKey
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagLogRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagSnapshot
 import io.github.kvmy666.autoexpand.hook.notif.diag.HookStatRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.RuntimeFields
@@ -62,6 +63,7 @@ object TestFixtures {
         engineReady: Boolean = true,
         installed: Boolean = true,
         rootEntry: String = "PRESENT",
+        logs: List<DiagLogRow> = emptyList(),
     ): DiagSnapshot = DiagSnapshot(
         build = BuildFields(
             appVersion = "4.0.0", appCode = 40000, androidRelease = "16", sdk = sdk,
@@ -77,6 +79,7 @@ object TestFixtures {
         counters = counters,
         decisions = decisions,
         generatedAtMs = 1_000L,
+        logs = logs,
     )
 
     fun decision(

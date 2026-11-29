@@ -91,6 +91,8 @@ class ReportController(context: Context) {
             note = note,
             selftestError = if (report.results.isEmpty()) "no test results" else null,
             logcatError = report.logcat.reason,
+            ring = report.dump?.logs.orEmpty(),
+            verdict = report.dump?.let { ReportVerdict.from(it, live = true) },
         )
         val zip = ReportZip.write(app, input)
         lastZipPath = zip.file.absolutePath

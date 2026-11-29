@@ -9,6 +9,13 @@ package io.github.kvmy666.autoexpand.hook.notif.diag
  *
  * Documented in `docs/notifications/DIAG-SCHEMA.md`.
  */
+/** One bounded [DiagLogRing] line: boot-relative time, level, and the already-sanitized text. */
+data class DiagLogRow(
+    val atMs: Long,
+    val level: Char,
+    val text: String,
+)
+
 data class CapsRow(
     val name: String,
     val required: Boolean,
@@ -58,6 +65,8 @@ data class DiagSnapshot(
     val decisions: List<DecisionRow>,
     val generatedAtMs: Long,
     val truncated: Boolean = false,
+    /** `ae-diag/2`: bounded module log ring. Empty for an `ae-diag/1` dump. */
+    val logs: List<DiagLogRow> = emptyList(),
 ) {
     fun cap(name: String): CapsRow? = caps.firstOrNull { it.name == name }
 
@@ -71,20 +80,30 @@ data class DiagSnapshot(
 
 /**
  * Serializes [DiagSnapshot] with a hard character cap. When the cap is exceeded the decision ring
- * is shortened first (the most compressible section), then hooks and counters; `truncated=1`
- * records that trimming happened. The manifest/reader can therefore never see a half-line.
+ * is shortened first (the most compressible section), then the module-log ring, then hooks and
+ * counters; `truncated=1` records that trimming happened. The reader can never see a half-line.
  */
 object DiagDump {
 
     fun build(snapshot: DiagSnapshot, maxChars: Int = DIAG_MAX_CHARS): String {
-        val limits = intArrayOf(snapshot.decisions.size, 30, 10, 0)
-        for (limit in limits) {
-            val text = render(snapshot.copy(decisions = snapshot.decisions.takeLast(limit)),
-                truncated = limit < snapshot.decisions.size)
-            if (text.length <= maxChars) return text
+        // Decisions are the most compressible section, then the module log, then hooks/counters.
+        val decisionLimits = linkedSetOf(snapshot.decisions.size, 30, 10, 0)
+        val logLimits = linkedSetOf(snapshot.logs.size, 60, 20, 0)
+        for (decisionLimit in decisionLimits) {
+            for (logLimit in logLimits) {
+                val text = render(
+                    snapshot.copy(
+                        decisions = snapshot.decisions.takeLast(decisionLimit),
+                        logs = snapshot.logs.takeLast(logLimit),
+                    ),
+                    truncated = decisionLimit < snapshot.decisions.size ||
+                        logLimit < snapshot.logs.size,
+                )
+                if (text.length <= maxChars) return text
+            }
         }
-        val text = render(snapshot.copy(decisions = emptyList(), hooks = emptyList(),
-            counters = emptyList()), truncated = true)
+        val text = render(snapshot.copy(decisions = emptyList(), logs = emptyList(),
+            hooks = emptyList(), counters = emptyList()), truncated = true)
         if (text.length <= maxChars) return text
         val cut = text.take((maxChars - 8).coerceAtLeast(0))
         val lastNewline = cut.lastIndexOf('\n')
@@ -161,6 +180,14 @@ object DiagDump {
                 .append(" reason=").append(token(d.reason))
                 .append(" pkg=").append(token(d.pkg))
                 .append(" hash=").append(d.hash)
+                .append('\n')
+        }
+
+        section(sb, "log")
+        for (l in snapshot.logs) {
+            sb.append("log at=").append(l.atMs)
+                .append(" level=").append(l.level)
+                .append(" msg=").append(token(l.text))
                 .append('\n')
         }
 

@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
-import android.os.Process
-import android.os.SystemClock
 import io.github.kvmy666.autoexpand.BuildConfig
 import io.github.kvmy666.autoexpand.hook.SafeHooks
 import io.github.kvmy666.autoexpand.hook.notif.EngineGate
@@ -54,6 +52,7 @@ object DiagState {
             counters = DiagRecorder.countersSnapshot(),
             decisions = DiagRecorder.decisionSnapshot(),
             generatedAtMs = System.currentTimeMillis(),
+            logs = DiagLog.snapshot(),
         )
     }
 
@@ -64,13 +63,6 @@ object DiagState {
             NotifLog.d { "diag systemui version unavailable: ${t.javaClass.simpleName}" }
             "unknown"
         }
-        val startedAt = try {
-            System.currentTimeMillis() -
-                (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
-        } catch (t: Throwable) {
-            NotifLog.d { "diag process start unavailable: ${t.javaClass.simpleName}" }
-            0L
-        }
         return BuildFields(
             appVersion = BuildConfig.VERSION_NAME,
             appCode = BuildConfig.VERSION_CODE,
@@ -78,8 +70,8 @@ object DiagState {
             sdk = Build.VERSION.SDK_INT,
             display = Build.DISPLAY.orEmpty(),
             systemUiVersion = systemUiVersion,
-            pid = Process.myPid(),
-            startedAtMs = startedAt,
+            pid = DiagProcess.pid,
+            startedAtMs = DiagProcess.startedAtMs,
         )
     }
 }

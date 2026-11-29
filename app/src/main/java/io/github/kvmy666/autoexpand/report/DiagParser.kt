@@ -5,6 +5,8 @@ import io.github.kvmy666.autoexpand.hook.notif.diag.CapsRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.CounterRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.DecisionRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.DIAG_SCHEMA
+import io.github.kvmy666.autoexpand.hook.notif.diag.DIAG_SCHEMA_V1
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagLogRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagSnapshot
 import io.github.kvmy666.autoexpand.hook.notif.diag.HookStatRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.RuntimeFields
@@ -25,7 +27,7 @@ object DiagParser {
         val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val schema = lines.firstOrNull { it.startsWith("schema=") }?.substringAfter("schema=")
             ?: return DiagParseResult(null, "missing-schema")
-        if (schema != DIAG_SCHEMA) {
+        if (schema != DIAG_SCHEMA && schema != DIAG_SCHEMA_V1) {
             return DiagParseResult(null, "schema-mismatch:$schema")
         }
 
@@ -36,6 +38,7 @@ object DiagParser {
         val hooks = ArrayList<HookStatRow>()
         val counters = ArrayList<CounterRow>()
         val decisions = ArrayList<DecisionRow>()
+        val logs = ArrayList<DiagLogRow>()
         var generated = 0L
         var truncated = false
         var ended = false
@@ -60,6 +63,7 @@ object DiagParser {
                 "hooks" -> parseHook(line)?.let { hooks += it }
                 "counters" -> parseCounter(line)?.let { counters += it }
                 "decisions" -> parseDecision(line)?.let { decisions += it }
+                "log" -> parseLog(line)?.let { logs += it }
             }
         }
         if (!ended) return DiagParseResult(null, "truncated-without-end")
@@ -90,6 +94,7 @@ object DiagParser {
             decisions = decisions.sortedBy { it.seq },
             generatedAtMs = generated,
             truncated = truncated,
+            logs = logs,
         )
         return DiagParseResult(snapshot, null)
     }
@@ -156,6 +161,16 @@ object DiagParser {
             reason = map["reason"].orEmpty(),
             pkg = map["pkg"].orEmpty(),
             hash = map["hash"].orEmpty(),
+        )
+    }
+
+    private fun parseLog(line: String): DiagLogRow? {
+        if (!line.startsWith("log ")) return null
+        val map = tokens(line.substringAfter("log "))
+        return DiagLogRow(
+            atMs = map["at"]?.toLongOrNull() ?: 0L,
+            level = map["level"]?.firstOrNull() ?: '?',
+            text = map["msg"].orEmpty(),
         )
     }
 

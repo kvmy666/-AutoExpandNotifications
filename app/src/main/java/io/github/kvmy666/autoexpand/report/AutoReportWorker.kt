@@ -1,6 +1,7 @@
 package io.github.kvmy666.autoexpand.report
 
 import android.content.Context
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
@@ -11,9 +12,10 @@ import java.io.File
  * One automatic-report pulse.
  *
  * Consent is re-read here, so a revoked consent cannot send even if work was already queued.
- * A failed collect/zip/upload retries through WorkManager's backoff and does not stamp the first
- * pulse done. `relay-not-configured` is permanent until the build changes, so it succeeds without
- * retrying but still leaves the first-pulse flag pending.
+ * A failed collect/zip/upload or a missing live diag answer retries through WorkManager's backoff
+ * and does not stamp the first pulse. `relay-not-configured` is permanent until the build changes,
+ * so it succeeds without retrying but still leaves the first-pulse identity pending. Only a
+ * delivered report marks the identity done, inside [AutoReportPulse].
  */
 class AutoReportWorker(
     context: Context,
@@ -26,13 +28,12 @@ class AutoReportWorker(
         if (!ConsentGate.enabled(consent)) return Result.success()
 
         val result = withContext(Dispatchers.IO) { AutoReportFactory.create(app).run() }
+        Log.d("AutoExpand", result.logLine())
         return when (result.action) {
             PulseAction.FAILED -> Result.retry()
+            PulseAction.WAITING_LIVE -> Result.retry()
             PulseAction.NOT_CONFIGURED -> Result.success()
-            else -> {
-                AutoReportScheduler.markFirstPulseDone(app)
-                Result.success()
-            }
+            else -> Result.success()
         }
     }
 }
@@ -43,11 +44,11 @@ object AutoReportFactory {
     fun create(context: Context): AutoReportPulse {
         val app = context.applicationContext
         val store = PrefsReportStore(app)
+        val device = ReportCollector.deviceFacts(app)
         return AutoReportPulse(
             store = store,
             clock = { System.currentTimeMillis() },
-            identityVersion = ReportCollector.deviceFacts(app).appVersion,
-            identityModel = ReportCollector.deviceFacts(app).model,
+            identity = ReportIdentity.of(device),
             collect = {
                 val features = ReportCollector.features(app)
                 PulseCollected(ReportCollector.collect(app, features), features)
@@ -65,7 +66,10 @@ object AutoReportFactory {
         val file = File(dir, "ae-auto-${System.currentTimeMillis()}.zip")
         return try {
             file.writeBytes(bytes)
-            RelaySender.send(file, caption)
+            Log.d("AutoExpand", "auto report send caption=$caption")
+            RelaySender.send(file, caption).also { sent ->
+                Log.d("AutoExpand", "auto report send outcome=${sent.outcome} ticket=${sent.ticket}")
+            }
         } catch (t: Throwable) {
             ReportCollector.noteRecoverable("worker.send", t)
             RelaySend(RelayOutcome.FAILED, reason = t.javaClass.simpleName)

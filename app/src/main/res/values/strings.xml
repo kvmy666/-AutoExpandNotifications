@@ -6,6 +6,7 @@
     <string name="module_active">Working</string>
     <string name="module_inactive">Not working</string>
     <string name="module_inactive_hint">Turn it on in LSPosed, then restart.</string>
+    <string name="module_inactive_after_boot">Still off after restart. Enable in LSPosed.</string>
     <string name="common_on">On</string>
     <string name="common_off">Off</string>
     <string name="common_close">Close</string>

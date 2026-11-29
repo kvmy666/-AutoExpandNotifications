@@ -54,6 +54,24 @@ data class FeatureFacts(
     val groupChildrenEnabled: Boolean = false,
 )
 
+/**
+ * First-pulse identity: one automatic "works or errors" report per app/model/SystemUI version.
+ * A change in any component is a new identity, so an update is never silently masked by an old
+ * "OK" flag.
+ */
+data class ReportIdentity(
+    val appVersion: String,
+    val model: String,
+    val systemUiVersion: String,
+) {
+    val key: String get() = "$appVersion|$model|$systemUiVersion"
+
+    companion object {
+        fun of(device: DeviceFacts): ReportIdentity =
+            ReportIdentity(device.appVersion, device.model, device.systemUiVersion)
+    }
+}
+
 /** Everything the app knows about the phone, without any identifier a user could be tracked by. */
 data class DeviceFacts(
     val manufacturer: String,

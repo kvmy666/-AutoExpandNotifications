@@ -2,6 +2,9 @@ package io.github.kvmy666.autoexpand.report
 
 enum class PulseAction {
     SKIPPED_CONSENT,
+
+    /** No live diag answer / not the signaled SystemUI process: retry, never stamp the first pulse. */
+    WAITING_LIVE,
     NOTHING,
     ZIP_SENT,
     CAPPED,
@@ -23,16 +26,18 @@ data class PulseCollected(val report: CollectedReport, val features: FeatureFact
 /**
  * One automatic-report decision, as pure logic.
  *
- * Only a real diagnosis (HIGH/MEDIUM, so a disabled feature never becomes a trigger) can send.
- * A delivered fingerprint is never re-sent; repeats only bump the counter. A failed or
- * unconfigured send keeps the pending fingerprint so the next pulse retries it. The manual report
- * never goes through this object and is never capped.
+ * The first gate is liveness: a parsed dump from the SystemUI process that emitted the hook-ready
+ * signal. No answer, no process identity, or a stale process returns [PulseAction.WAITING_LIVE]
+ * without sending and without stamping the first pulse. Readiness is diagnosed, not hidden.
+ * After that, the first pulse for an (app version, model, SystemUI version) identity
+ * always sends — a short OK report when there is no HIGH/MEDIUM finding, the normal error report
+ * otherwise. Later pulses send only a new error fingerprint; the existing ledger/dedup/daily cap
+ * applies to them. A manual report never goes through this object.
  */
 class AutoReportPulse(
     private val store: ReportStateStore,
     private val clock: () -> Long,
-    private val identityVersion: String,
-    private val identityModel: String,
+    private val identity: ReportIdentity,
     private val collect: () -> PulseCollected,
     private val zip: (ReportInput) -> ByteArray,
     private val send: (ByteArray, String) -> RelaySend,
@@ -54,6 +59,17 @@ class AutoReportPulse(
             store.save(state)
             return PulseResult(PulseAction.FAILED, detail = "collect:${t.javaClass.simpleName}")
         }
+
+        val live = LivenessGate.evaluate(
+            snapshot = collected.report.dump,
+            dumpError = collected.report.dumpError,
+            signal = state.hookSignal,
+        )
+        if (!live.live) {
+            store.save(state)
+            return PulseResult(PulseAction.WAITING_LIVE, detail = "${live.state}:${live.detail}")
+        }
+
         val diagnoses = Diagnoser.diagnose(
             DiagnoseInput(
                 snapshot = collected.report.dump,
@@ -63,31 +79,43 @@ class AutoReportPulse(
             )
         )
         val triggers = diagnoses.filter { it.severity != Severity.INFO }
-        if (triggers.isEmpty()) {
+        val firstForIdentity = !state.firstPulseIdentities.contains(identity.key)
+        if (!firstForIdentity && triggers.isEmpty()) {
             store.save(state)
             return PulseResult(PulseAction.NOTHING, detail = "no-trigger")
         }
 
-        // Include version + model: the same fault on a new build/device is a new report, not a
-        // duplicate. Diagnoser.fingerprint covers the fault set; the ledger hashes all three.
-        val fingerprint = ReportLedger.fingerprint(
-            "diag-" + Diagnoser.fingerprint(triggers),
-            identityVersion,
-            identityModel,
-        )
-        if (state.ledger.sent.contains(fingerprint)) {
-            state = state.copy(ledger = ReportLedger.sight(state.ledger, fingerprint))
-            store.save(state)
-            return PulseResult(PulseAction.NOTHING, problems = diagnoses.size,
-                triggers = triggers.size, detail = "dedup")
-        }
-        state = state.copy(ledger = ReportLedger.sight(state.ledger, fingerprint))
-        if (!ReportLedger.canSendAuto(state.ledger, maxPerDay)) {
-            store.save(state)
-            return PulseResult(PulseAction.CAPPED, problems = diagnoses.size,
-                triggers = triggers.size, detail = "cap=$maxPerDay")
+        val fingerprint = if (triggers.isEmpty()) {
+            null
+        } else {
+            // Include app version + model: the same fault on a new build/device is a new report,
+            // not a duplicate. Diagnoser.fingerprint covers the fault set; the ledger hashes both.
+            ReportLedger.fingerprint(
+                "diag-" + Diagnoser.fingerprint(triggers),
+                identity.appVersion,
+                identity.model,
+            )
         }
 
+        if (!firstForIdentity && fingerprint != null) {
+            if (state.ledger.sent.contains(fingerprint)) {
+                state = state.copy(ledger = ReportLedger.sight(state.ledger, fingerprint))
+                store.save(state)
+                return PulseResult(PulseAction.NOTHING, problems = diagnoses.size,
+                    triggers = triggers.size, detail = "dedup")
+            }
+            state = state.copy(ledger = ReportLedger.sight(state.ledger, fingerprint))
+            if (!ReportLedger.canSendAuto(state.ledger, maxPerDay)) {
+                store.save(state)
+                return PulseResult(PulseAction.CAPPED, problems = diagnoses.size,
+                    triggers = triggers.size, detail = "cap=$maxPerDay")
+            }
+        } else if (firstForIdentity && fingerprint != null) {
+            // Keep the fault visible in `pending` while the first send is in flight.
+            state = state.copy(ledger = ReportLedger.sight(state.ledger, fingerprint))
+        }
+
+        val verdict = collected.report.dump?.let { ReportVerdict.from(it, live = true) }
         val input = ReportInput(
             device = collected.report.device,
             family = collected.report.family,
@@ -96,10 +124,12 @@ class AutoReportPulse(
             dump = collected.report.dumpText,
             dumpError = collected.report.dumpError,
             moduleLog = collected.report.logcat.lines.filter { it.tag == "AENotif" },
+            ring = collected.report.ring,
             logcat = collected.report.logcat.lines,
             generatedAt = now,
             selftestError = "automatic pulse does not run the self-test",
             logcatError = collected.report.logcat.reason,
+            verdict = verdict,
         )
         val data = try {
             zip(input)
@@ -108,19 +138,25 @@ class AutoReportPulse(
             return PulseResult(PulseAction.FAILED, problems = diagnoses.size,
                 triggers = triggers.size, detail = "zip:${t.javaClass.simpleName}")
         }
-        val caption = "Ticket #PENDING · [auto] · ${input.device.manufacturer} " +
+        val kind = if (triggers.isEmpty()) "ok" else "issue"
+        val caption = "Ticket #PENDING · [auto $kind] · ${input.device.manufacturer} " +
             "${input.device.model} · ${input.device.appVersion} · triggers=${triggers.size}"
         val sent = send(data, caption)
         return when (sent.outcome) {
             RelayOutcome.SENT -> {
+                val delivered = listOfNotNull(fingerprint)
                 state = state.copy(
-                    ledger = ReportLedger.noteSent(state.ledger, listOf(fingerprint)),
+                    ledger = ReportLedger.noteSent(state.ledger, delivered),
+                    firstPulseIdentities = (state.firstPulseIdentities + identity.key)
+                        .distinct()
+                        .takeLast(ReportLedger.MAX_FIRST_IDENTITIES),
                     lastReportAt = now,
                     lastTicket = sent.ticket,
                 )
                 store.save(state)
                 PulseResult(PulseAction.ZIP_SENT, problems = diagnoses.size,
-                    triggers = triggers.size, detail = "bytes=${data.size}")
+                    triggers = triggers.size,
+                    detail = "kind=$kind bytes=${data.size} first=$firstForIdentity")
             }
             RelayOutcome.NOT_CONFIGURED -> {
                 store.save(state)

@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.kvmy666.autoexpand.report.ModuleLivenessHint
 import io.github.kvmy666.autoexpand.ui.theme.AutoExpandTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -86,8 +87,15 @@ class MainActivity : ComponentActivity() {
          * `autoexpand_active` marker for older installs.
          */
         suspend fun probeModuleActive(context: Context): Boolean {
-            if (pingSystemUi(context)) return true
-            return isModuleActive(context)
+            if (pingSystemUi(context)) {
+                ModuleLivenessHint.recordProbe(context, answered = true)
+                return true
+            }
+            // A heartbeat/marker answer still proves the hook lives; it clears the boot-based
+            // hint because the SystemUI side is demonstrably active even if the ping was blocked.
+            val active = isModuleActive(context)
+            ModuleLivenessHint.recordProbe(context, answered = active)
+            return active
         }
 
         fun writePrefsFile(context: Context) {

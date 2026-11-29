@@ -1,5 +1,7 @@
 package io.github.kvmy666.autoexpand.report
 
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagLogRow
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagSnapshot
 import io.github.kvmy666.autoexpand.selftest.LogLine
 import io.github.kvmy666.autoexpand.selftest.SelfTestResult
 import java.io.ByteArrayOutputStream
@@ -22,7 +24,44 @@ data class ReportInput(
     val note: String = "",
     val selftestError: String? = null,
     val logcatError: String? = null,
+    /** Bounded SystemUI log ring from the same live dump; this is the required module log. */
+    val ring: List<DiagLogRow> = emptyList(),
+    /** Short derived facts for an automatic OK/issue report. */
+    val verdict: ReportVerdict? = null,
 )
+
+/** The five facts an owner needs to tell "works" from "errors" without reading the full dump. */
+data class ReportVerdict(
+    val live: Boolean,
+    val family: String,
+    val capsOk: Int,
+    val capsTotal: Int,
+    val capsMissingRequired: Int,
+    val hooksBound: Int,
+    val hooksFailed: Int,
+    val applied: Int,
+    val skipped: Int,
+    val failed: Int,
+    val pid: Int,
+    val startedAtMs: Long,
+) {
+    companion object {
+        fun from(snapshot: DiagSnapshot, live: Boolean): ReportVerdict = ReportVerdict(
+            live = live,
+            family = snapshot.runtime.family,
+            capsOk = snapshot.caps.count { it.present },
+            capsTotal = snapshot.caps.size,
+            capsMissingRequired = snapshot.missingRequired().size,
+            hooksBound = snapshot.hooks.filter { it.phase == "bound" }.sumOf { it.bound },
+            hooksFailed = snapshot.hooks.sumOf { it.failures },
+            applied = snapshot.counters.sumOf { it.applied },
+            skipped = snapshot.counters.sumOf { it.skipped },
+            failed = snapshot.counters.sumOf { it.failed },
+            pid = snapshot.build.pid,
+            startedAtMs = snapshot.build.startedAtMs,
+        )
+    }
+}
 
 data class ReportFile(val file: File, val bytes: Long, val manifest: String)
 
@@ -47,7 +86,11 @@ object ReportZip {
         entries["dump.txt"] = dumpText(input)
         entries["selftest.txt"] = selfTestText(input)
         entries["diagnosis.txt"] = diagnosisText(input)
-        entries["module-log.txt"] = logText(input.moduleLog, "module-log")
+        entries["module-log.txt"] = if (input.ring.isNotEmpty()) {
+            ringText(input.ring)
+        } else {
+            logText(input.moduleLog, "module-log")
+        }
         entries["logcat.txt"] = logText(input.logcat, "logcat")
 
         val out = ByteArrayOutputStream(64 * 1024)
@@ -79,10 +122,18 @@ object ReportZip {
             input.selftestError ?: "no test results"),
         ReportSection("diagnosis", "OK",
             if (input.diagnosis.isEmpty()) "no problem detected" else "no reason"),
-        section("module-log", input.moduleLog.isNotEmpty(),
+        section("module-log", input.ring.isNotEmpty() || input.moduleLog.isNotEmpty(),
             input.logcatError ?: "no module log lines"),
-        section("logcat", input.logcat.isNotEmpty(),
-            input.logcatError ?: "no module-tag lines"),
+        when {
+            input.logcat.isNotEmpty() -> ReportSection("logcat", "OK")
+            // The ring is the required log; root logcat is an optional extra.
+            input.ring.isNotEmpty() -> ReportSection(
+                "logcat",
+                "OPTIONAL",
+                input.logcatError ?: "root logcat not available",
+            )
+            else -> section("logcat", false, input.logcatError ?: "no module-tag lines")
+        },
     )
 
     fun manifest(input: ReportInput, sections: List<ReportSection>): String {
@@ -99,6 +150,17 @@ object ReportZip {
             appendLine("display=${token(input.device.display)}")
             appendLine("systemui=${token(input.device.systemUiVersion)}")
             appendLine("family=${token(input.family)}")
+            input.verdict?.let { verdict ->
+                appendLine(
+                    "verdict=live=${if (verdict.live) 1 else 0} family=${token(verdict.family)} " +
+                        "caps=ok=${verdict.capsOk}/${verdict.capsTotal} " +
+                        "missingRequired=${verdict.capsMissingRequired} " +
+                        "hooks=bound=${verdict.hooksBound} failed=${verdict.hooksFailed} " +
+                        "counters=applied=${verdict.applied} skipped=${verdict.skipped} " +
+                        "failed=${verdict.failed} pid=${verdict.pid} " +
+                        "startedAt=${verdict.startedAtMs}",
+                )
+            }
             appendLine("triggers=${triggers.size}")
             appendLine("diagnosis=${token(Diagnoser.summary(input.diagnosis))}")
             appendLine("selftest=PASS=$pass FAIL=$fail SKIPPED=$skip")
@@ -160,7 +222,7 @@ object ReportZip {
     }
 
     private fun logText(lines: List<LogLine>, label: String): String {
-        if (lines.isEmpty()) return "unavailable\n"
+        if (lines.isEmpty()) return "unavailable reason=$label-empty\n"
         return Redact.bounded(buildString {
             for (line in lines) {
                 append(line.epochMs).append(' ').append(line.tag).append(": ")
@@ -168,6 +230,13 @@ object ReportZip {
             }
         })
     }
+
+    private fun ringText(rows: List<DiagLogRow>): String = Redact.bounded(buildString {
+        for (row in rows) {
+            append(row.atMs).append(' ').append(row.level).append(": ")
+                .appendLine(Redact.apply(row.text))
+        }
+    })
 
     private fun section(name: String, ok: Boolean, reason: String): ReportSection =
         if (ok) ReportSection(name, "OK") else ReportSection(name, "FAILED", reason)

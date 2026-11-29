@@ -3,6 +3,7 @@ package io.github.kvmy666.autoexpand.report
 import android.content.Context
 import android.os.Build
 import io.github.kvmy666.autoexpand.BuildConfig
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagLogRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagSnapshot
 import io.github.kvmy666.autoexpand.selftest.LogcatCapture
 import io.github.kvmy666.autoexpand.selftest.ModuleLog
@@ -15,6 +16,8 @@ data class CollectedReport(
     val dump: DiagSnapshot?,
     val logcat: LogcatCapture,
     val collectedAt: Long,
+    /** The SystemUI-owned ring from the same live dump; no root logcat needed. */
+    val ring: List<DiagLogRow> = emptyList(),
 )
 
 /**
@@ -38,6 +41,7 @@ object ReportCollector {
             dump = dump,
             logcat = ModuleLog.capture(),
             collectedAt = System.currentTimeMillis(),
+            ring = dump?.logs.orEmpty(),
         )
     }
 

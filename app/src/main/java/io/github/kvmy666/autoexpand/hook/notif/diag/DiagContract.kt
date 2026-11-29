@@ -9,9 +9,22 @@ import java.security.MessageDigest
  * receiver is registered with [DIAG_PERMISSION], so only an app holding that signature permission
  * can ask for the dump. Keys never travel raw: [DiagKey] keeps the package and a short hash only.
  */
-const val DIAG_SCHEMA = "ae-diag/1"
+/** `ae-diag/2` adds the bounded module-log `log` section. The reader still accepts `/1`. */
+const val DIAG_SCHEMA = "ae-diag/2"
+const val DIAG_SCHEMA_V1 = "ae-diag/1"
 const val DIAG_ACTION = "io.github.kvmy666.autoexpand.action.DIAG_DUMP"
 const val DIAG_PERMISSION = "io.github.kvmy666.autoexpand.permission.DIAG"
+
+/**
+ * SystemUI -> app "the hook side is installed and has a context" signal.
+ *
+ * It is sent explicitly to our package after `Application.onCreate` captured the context and the
+ * diagnostic receiver exists. The app schedules the first pulse only after this event; a diag
+ * request that happens to answer cannot create a pulse on its own.
+ */
+const val HOOK_READY_ACTION = "io.github.kvmy666.autoexpand.action.HOOK_READY"
+const val HOOK_EXTRA_PID = "pid"
+const val HOOK_EXTRA_STARTED_AT = "startedAt"
 
 /** Hard cap for the ordered-broadcast result. The Builder trims decisions to stay under it. */
 const val DIAG_MAX_CHARS = 200_000

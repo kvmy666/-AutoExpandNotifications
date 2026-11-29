@@ -3,6 +3,7 @@ package io.github.kvmy666.autoexpand.report
 import io.github.kvmy666.autoexpand.hook.notif.diag.DIAG_SCHEMA
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagDump
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagKey
+import io.github.kvmy666.autoexpand.hook.notif.diag.DiagLogRow
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagSnapshot
 import io.github.kvmy666.autoexpand.hook.notif.diag.HookStatRow
 import org.junit.Assert.assertEquals
@@ -26,6 +27,10 @@ class DiagTest {
                 HookStatRow("NotifHooks.setHeadsUp", "after", 0, 2, 10, 20,
                     "java.lang.IllegalStateException"),
             ),
+            logs = listOf(
+                DiagLogRow(10_000L, 'I', "notif engine installed family=oplus"),
+                DiagLogRow(10_001L, 'E', "hook NotifHooks.setHeadsUp after failed"),
+            ),
         )
         val text = DiagDump.build(snapshot)
         assertTrue(text.contains("schema=$DIAG_SCHEMA"))
@@ -33,6 +38,7 @@ class DiagTest {
         assertTrue(text.contains("section hooks"))
         assertTrue(text.contains("section counters"))
         assertTrue(text.contains("section decisions"))
+        assertTrue(text.contains("section log"))
         assertTrue(text.endsWith("end\n"))
 
         val parsed = DiagParser.parse(text)
@@ -45,6 +51,9 @@ class DiagTest {
         assertEquals(DiagKey.hashOf(TestFixtures.HUD_KEY), out.decisions[0].hash)
         assertEquals(2, out.hookFailures().single().failures)
         assertEquals(1, out.cap("arrowField")?.present.let { if (it == true) 1 else 0 })
+        assertEquals(2, out.logs.size)
+        assertEquals('I', out.logs[0].level)
+        assertTrue(out.logs[1].text.contains("setHeadsUp"))
     }
 
     @Test
@@ -62,8 +71,26 @@ class DiagTest {
     fun emptyOrForeignDumpIsRejected() {
         assertEquals("empty", DiagParser.parse("").error)
         assertEquals("missing-schema", DiagParser.parse("section build\nend\n").error)
-        assertTrue(DiagParser.parse("schema=ae-diag/2\nend\n").error
+        assertTrue(DiagParser.parse("schema=ae-diag/3\nend\n").error
             ?.startsWith("schema-mismatch") == true)
+    }
+
+    @Test
+    fun theOldSchemaStillParsesWithAnEmptyLogSection() {
+        val old = """
+            schema=ae-diag/1
+            generated=1
+            truncated=0
+            section runtime
+            family=oplus
+            engineReady=1
+            runtimeReady=1
+            end
+        """.trimIndent()
+        val parsed = DiagParser.parse(old)
+        assertNull(parsed.error)
+        assertTrue(parsed.snapshot!!.runtime.engineReady)
+        assertTrue(parsed.snapshot!!.logs.isEmpty())
     }
 
     @Test

@@ -60,6 +60,7 @@ private const val TELEGRAM_WEB_URL = "https://t.me/autoexpandNotification"
 @Composable
 internal fun HomeScreen(
     isActive: Boolean,
+    inactiveAfterBoot: Boolean,
     rootAvailable: Boolean,
     shadeEnabled: Boolean,
     snapperMasterEnabled: Boolean,
@@ -86,7 +87,11 @@ internal fun HomeScreen(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         ) {
             item {
-                Hero(isActive = isActive, rootAvailable = rootAvailable)
+                Hero(
+                    isActive = isActive,
+                    inactiveAfterBoot = inactiveAfterBoot,
+                    rootAvailable = rootAvailable,
+                )
             }
 
             item {
@@ -231,7 +236,7 @@ internal fun HomeScreen(
 }
 
 @Composable
-private fun Hero(isActive: Boolean, rootAvailable: Boolean) {
+private fun Hero(isActive: Boolean, inactiveAfterBoot: Boolean, rootAvailable: Boolean) {
     val colors = AppTheme.colors
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -278,7 +283,10 @@ private fun Hero(isActive: Boolean, rootAvailable: Boolean) {
         if (!isActive) {
             Spacer(Modifier.height(6.dp))
             AppText(
-                stringResource(R.string.module_inactive_hint),
+                stringResource(
+                    if (inactiveAfterBoot) R.string.module_inactive_after_boot
+                    else R.string.module_inactive_hint,
+                ),
                 style = AppTheme.type.bodySmall,
                 color = colors.muted,
             )

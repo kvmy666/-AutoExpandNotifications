@@ -69,6 +69,7 @@ import io.github.kvmy666.autoexpand.report.ConsentGate
 import io.github.kvmy666.autoexpand.report.ConsentState
 import io.github.kvmy666.autoexpand.report.DiagClient
 import io.github.kvmy666.autoexpand.report.DiagParser
+import io.github.kvmy666.autoexpand.report.ModuleLivenessHint
 import io.github.kvmy666.autoexpand.report.PrefsReportStore
 import io.github.kvmy666.autoexpand.report.ReportController
 import io.github.kvmy666.autoexpand.ui.report.ConsentDialog
@@ -232,9 +233,12 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
     // ROMs where the Settings.Global heartbeat cannot be written (Pixel / One UI). Re-checked on
     // every resume so a module that wasn't reporting at first launch self-heals.
     var isActive by remember { mutableStateOf(MainActivity.isModuleActive(context)) }
+    var inactiveAfterBoot by remember { mutableStateOf(ModuleLivenessHint.shouldShow(context)) }
 
     LaunchedEffect(Unit) {
-        isActive = MainActivity.probeModuleActive(context)
+        val active = MainActivity.probeModuleActive(context)
+        isActive = active
+        inactiveAfterBoot = !active && ModuleLivenessHint.shouldShow(context)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -242,7 +246,11 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 excludedCount = prefs.getStringSet("excluded_apps", emptySet())?.size ?: 0
-                scope.launch { isActive = MainActivity.probeModuleActive(context) }
+                scope.launch {
+                    val active = MainActivity.probeModuleActive(context)
+                    isActive = active
+                    inactiveAfterBoot = !active && ModuleLivenessHint.shouldShow(context)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -354,6 +362,7 @@ internal fun SettingsScreen(prefs: SharedPreferences) {
                     if (feature == null) {
                         HomeScreen(
                             isActive             = isActive,
+                            inactiveAfterBoot    = inactiveAfterBoot,
                             rootAvailable        = rootAvailable,
                             shadeEnabled         = shadeEnabled,
                             snapperMasterEnabled = snapperMasterEnabled,

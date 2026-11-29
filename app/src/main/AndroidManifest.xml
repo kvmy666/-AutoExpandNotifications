@@ -39,6 +39,21 @@
             android:name=".AppListActivity"
             android:exported="false" />
 
+        <!--
+          SystemUI hook-ready event. The receiver permission is the trust gate: only a process
+          holding the platform signature|privileged STATUS_BAR_SERVICE permission (SystemUI) can
+          deliver it. sentFromUid is -1 for this explicit broadcast on OxygenOS, so a runtime uid
+          check would reject the real sender.
+        -->
+        <receiver
+            android:name=".report.HookReadyReceiver"
+            android:exported="true"
+            android:permission="android.permission.STATUS_BAR_SERVICE">
+            <intent-filter>
+                <action android:name="io.github.kvmy666.autoexpand.action.HOOK_READY" />
+            </intent-filter>
+        </receiver>
+
         <!-- Debug-only test trigger; TestTriggerReceiver no-ops unless BuildConfig.DEBUG. -->
         <receiver
             android:name=".debug.TestTriggerReceiver"

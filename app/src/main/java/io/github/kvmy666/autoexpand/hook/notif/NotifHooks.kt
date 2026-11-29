@@ -12,6 +12,7 @@ import io.github.kvmy666.autoexpand.hook.notif.core.CoreSurface
 import io.github.kvmy666.autoexpand.hook.notif.core.ExpandEngine
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagProbe
 import io.github.kvmy666.autoexpand.hook.notif.diag.DiagRecorder
+import io.github.kvmy666.autoexpand.hook.notif.diag.HookReadySignal
 import io.github.kvmy666.autoexpand.hook.notif.systemui.EngineWriteScope
 import io.github.kvmy666.autoexpand.hook.notif.systemui.SystemUiAdapter
 
@@ -30,6 +31,7 @@ class NotifHooks(private val prefs: PrefsBridge) {
     @Volatile private var hooksInstalled = false
     @Volatile private var loadParam: XC_LoadPackage.LoadPackageParam? = null
     @Volatile private var pinnedStatusHooked = false
+    @Volatile private var hookReadySent = false
     @Volatile private var prefsFacts = PrefsFacts(true, true, emptySet())
     @Volatile private var lastPrefsSnapshot: String? = null
 
@@ -85,7 +87,14 @@ class NotifHooks(private val prefs: PrefsBridge) {
         adapter.refreshContext()
         // The diagnostic receiver needs the process context; install it even when the engine
         // itself failed, because the dump is how the report explains that failure.
-        prefs.appContext?.let { DiagProbe.install(it) }
+        val appContext = prefs.appContext
+        if (appContext != null) {
+            DiagProbe.install(appContext)
+            if (!hookReadySent) {
+                hookReadySent = true
+                HookReadySignal.send(appContext)
+            }
+        }
         if (engine == null) {
             val lpparam = loadParam
             if (lpparam != null) {

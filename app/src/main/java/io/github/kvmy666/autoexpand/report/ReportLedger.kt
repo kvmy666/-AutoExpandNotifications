@@ -25,6 +25,9 @@ object ReportLedger {
     const val MAX_QUEUE = 50
     const val MAX_SENT = 200
 
+    /** First-pulse identities kept across version/model/SystemUI changes; oldest is dropped. */
+    const val MAX_FIRST_IDENTITIES = 8
+
     fun dayOf(nowMs: Long): Long = Math.floorDiv(nowMs, DAY_MS)
 
     fun fingerprint(kind: String, version: String, model: String): String =

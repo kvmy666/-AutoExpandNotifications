@@ -1,4 +1,4 @@
-# Diagnostic dump schema — `ae-diag/1`
+# Diagnostic dump schema — `ae-diag/2`
 
 The SystemUI process answers an ordered broadcast (`io.github.kvmy666.autoexpand.action.DIAG_DUMP`)
 with a line-oriented text dump. The receiver is registered dynamically through `SafeHooks`, requires
@@ -6,12 +6,16 @@ the signature permission `io.github.kvmy666.autoexpand.permission.DIAG`, and wri
 stores the result under its own `files/diag/` directory.
 
 A dump describes **what the running process believes**, never what a previous build believed. Every
-run is a live read: adapter, capabilities, hook counters, write counters and the decision ring.
+run is a live read: adapter, capabilities, hook counters, write counters, the decision ring and the
+bounded module log.
+
+`ae-diag/2` adds `section log`. The reader accepts both `/1` (no log section) and `/2`, so an old
+`last-dump.txt` still parses.
 
 ## Envelope
 
 ```
-schema=ae-diag/1
+schema=ae-diag/2
 generated=<epoch ms>
 truncated=0|1
 section <name>
@@ -102,6 +106,21 @@ decision seq=<n> at=<elapsed ms> label=<event> decision=<CoreDecision> reason=<r
   posted, so a self-test can attribute a decision without storing the tag or notification id.
 - SHA-256, first 8 lowercase hex characters.
 
+## `section log` (`ae-diag/2`)
+
+The last 200 `NotifLog.i`/`NotifLog.e` lines plus caught SafeHooks failures, oldest first:
+
+```
+log at=<elapsed ms> level=I|E msg=<text>
+```
+
+- The ring lives in SystemUI; it is the required module log, so `module-log.txt` no longer needs
+  root `logcat`.
+- `msg` is a single token (300-character cap). It may contain raw SBN keys in the in-process ring;
+  the app report pipeline runs `Redact` over the whole dump and every report section.
+- `NotifLog.d` does not write to the ring and remains a no-op when verbose logging is off.
+- When the dump is too large, decisions are trimmed first, then the log ring, then hooks/counters.
+
 ## Redaction
 
 - Engine keys never appear raw: `package#hash`.
@@ -111,6 +130,7 @@ decision seq=<n> at=<elapsed ms> label=<event> decision=<CoreDecision> reason=<r
 
 ## Reader tolerance
 
-`DiagParser` requires the `schema=` line and a terminating `end`. Missing optional fields default
-to 0/empty, unknown lines are skipped, and a mismatched schema is reported as
-`schema-mismatch:<value>` rather than guessed.
+`DiagParser` requires the `schema=` line and a terminating `end`. It accepts `ae-diag/1` and
+`ae-diag/2`; a `/1` dump yields an empty `logs` list. Missing optional fields default to 0/empty,
+unknown lines are skipped, and a mismatched schema is reported as `schema-mismatch:<value>` rather
+than guessed.
