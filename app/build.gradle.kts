@@ -36,8 +36,8 @@ android {
         applicationId = "io.github.kvmy666.autoexpand"
         minSdk = 35
         targetSdk = 36
-        versionCode = 41000
-        versionName = "4.1.0"
+        versionCode = 41100
+        versionName = "4.1.1"
         buildConfigField("String", "RELAY_URL", buildConfigString(relayUrl))
         buildConfigField("String", "RELAY_KEY", buildConfigString(relayKey))
         ndk {
