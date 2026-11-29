@@ -1,10 +1,12 @@
 package io.github.kvmy666.autoexpand.report
 
 import android.content.Context
+import android.net.Network
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -19,15 +21,24 @@ import java.io.File
  */
 class AutoReportWorker(
     context: Context,
-    params: WorkerParameters,
+    private val params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val app = applicationContext
+
+        // The first pulse is expedited so it can run while the phone is dozing, and expedited
+        // work cannot carry an initial delay. Keep the same settle window, in the worker.
+        if (params.inputData.getBoolean(AutoReportScheduler.FIRST_PULSE_INPUT, false)) {
+            delay(AutoReportScheduler.SETTLE_WINDOW_MS)
+        }
+        // Read consent after the settle window, exactly when the old delayed request would run.
         val consent = PrefsReportStore(app).load().consent
         if (!ConsentGate.enabled(consent)) return Result.success()
 
-        val result = withContext(Dispatchers.IO) { AutoReportFactory.create(app).run() }
+        val result = withContext(Dispatchers.IO) {
+            AutoReportFactory.create(app, params.network).run()
+        }
         Log.d("AutoExpand", result.logLine())
         return when (result.action) {
             PulseAction.FAILED -> Result.retry()
@@ -41,7 +52,7 @@ class AutoReportWorker(
 /** Production wiring for one pulse. Kept out of the pure planner so tests inject fakes. */
 object AutoReportFactory {
 
-    fun create(context: Context): AutoReportPulse {
+    fun create(context: Context, network: Network? = null): AutoReportPulse {
         val app = context.applicationContext
         val store = PrefsReportStore(app)
         val device = ReportCollector.deviceFacts(app)
@@ -54,11 +65,16 @@ object AutoReportFactory {
                 PulseCollected(ReportCollector.collect(app, features), features)
             },
             zip = { input -> ReportZip.bytes(input) },
-            send = { bytes, caption -> sendBytes(app, bytes, caption) },
+            send = { bytes, caption -> sendBytes(app, bytes, caption, network) },
         )
     }
 
-    private fun sendBytes(context: Context, bytes: ByteArray, caption: String): RelaySend {
+    private fun sendBytes(
+        context: Context,
+        bytes: ByteArray,
+        caption: String,
+        network: Network?,
+    ): RelaySend {
         if (!RelaySender.configured()) {
             return RelaySend(RelayOutcome.NOT_CONFIGURED, reason = "relay-not-configured")
         }
@@ -66,8 +82,8 @@ object AutoReportFactory {
         val file = File(dir, "ae-auto-${System.currentTimeMillis()}.zip")
         return try {
             file.writeBytes(bytes)
-            Log.d("AutoExpand", "auto report send caption=$caption")
-            RelaySender.send(file, caption).also { sent ->
+            Log.d("AutoExpand", "auto report send caption=$caption network=${network != null}")
+            RelaySender.send(file, caption, network).also { sent ->
                 Log.d("AutoExpand", "auto report send outcome=${sent.outcome} ticket=${sent.ticket}")
             }
         } catch (t: Throwable) {

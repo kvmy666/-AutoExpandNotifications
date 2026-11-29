@@ -108,7 +108,9 @@ decision seq=<n> at=<elapsed ms> label=<event> decision=<CoreDecision> reason=<r
 
 ## `section log` (`ae-diag/2`)
 
-The last 200 `NotifLog.i`/`NotifLog.e` lines plus caught SafeHooks failures, oldest first:
+The first 50 `NotifLog.i`/`NotifLog.e` lines of the process (install/caps/hook phase) plus the
+newest 150, so recurring lines such as `shade open session …` cannot evict the install lines; caught
+SafeHooks failures follow the same rule. Oldest first:
 
 ```
 log at=<elapsed ms> level=I|E msg=<text>

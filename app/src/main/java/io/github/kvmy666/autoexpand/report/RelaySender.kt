@@ -1,5 +1,6 @@
 package io.github.kvmy666.autoexpand.report
 
+import android.net.Network
 import io.github.kvmy666.autoexpand.BuildConfig
 import java.io.File
 import java.io.OutputStream
@@ -17,26 +18,34 @@ data class RelaySend(val outcome: RelayOutcome, val ticket: String = "", val rea
  * `RELAY_URL` and `RELAY_KEY` are BuildConfig placeholders read from Gradle properties; both are
  * empty in the committed tree. An empty configuration is a reported FAILED with the reason
  * `relay-not-configured`, never a silent no-op. The shared key is a noise filter, not a secret.
+ *
+ * [network] is the Network WorkManager/JobScheduler granted the running job
+ * (`WorkerParameters.getNetwork()`). Opening the connection on it keeps the request on the network
+ * the system selected for this background job instead of the app's blocked default network — the
+ * REPORT2 `UnknownHostException` under netd `effective=APP_BACKGROUND`. A manual report passes
+ * null and keeps the old foreground path.
  */
 object RelaySender {
 
     fun configured(): Boolean =
         BuildConfig.RELAY_URL.isNotBlank() && BuildConfig.RELAY_KEY.isNotBlank()
 
-    fun send(file: File, caption: String): RelaySend {
+    fun send(file: File, caption: String, network: Network? = null): RelaySend {
         if (!configured()) {
             return RelaySend(RelayOutcome.NOT_CONFIGURED, reason = "relay-not-configured")
         }
         return try {
-            post(file, caption)
+            post(file, caption, network)
         } catch (t: Throwable) {
             RelaySend(RelayOutcome.FAILED, reason = t.javaClass.simpleName)
         }
     }
 
-    private fun post(file: File, caption: String): RelaySend {
+    private fun post(file: File, caption: String, network: Network?): RelaySend {
         val boundary = "----ae" + UUID.randomUUID().toString().replace("-", "")
-        val conn = (URL(BuildConfig.RELAY_URL).openConnection() as HttpURLConnection).apply {
+        val url = URL(BuildConfig.RELAY_URL)
+        val connection = network?.openConnection(url) ?: url.openConnection()
+        val conn = (connection as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
             connectTimeout = 15_000

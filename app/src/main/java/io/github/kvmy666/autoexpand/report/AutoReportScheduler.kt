@@ -6,8 +6,10 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 
 /**
@@ -24,6 +26,9 @@ object AutoReportScheduler {
 
     const val FIRST_PULSE = "ae-report-first"
     const val PERIODIC_PULSE = "ae-report-24h"
+
+    /** Input flag: this run is the first pulse and must wait [SETTLE_WINDOW_MS] before collecting. */
+    const val FIRST_PULSE_INPUT = "first_pulse"
 
     /**
      * One settle window for the first pulse. Long enough for a real notification to reach the
@@ -48,7 +53,7 @@ object AutoReportScheduler {
             if (state.hookSignal != null &&
                 !state.firstPulseIdentities.contains(identity.key)
             ) {
-                enqueueFirst(app, constraints, ExistingWorkPolicy.KEEP)
+                enqueueFirst(app, firstPulseConstraints(), ExistingWorkPolicy.KEEP)
             }
             wm.enqueueUniquePeriodicWork(
                 PERIODIC_PULSE,
@@ -77,7 +82,7 @@ object AutoReportScheduler {
             if (!ConsentGate.enabled(state.consent)) return
             val identity = identityOf(app)
             if (state.firstPulseIdentities.contains(identity.key)) return
-            enqueueFirst(app, constraints(), ExistingWorkPolicy.REPLACE)
+            enqueueFirst(app, firstPulseConstraints(), ExistingWorkPolicy.REPLACE)
         } catch (t: Throwable) {
             ReportCollector.noteRecoverable("scheduler.hookReady", t)
         }
@@ -91,6 +96,15 @@ object AutoReportScheduler {
         apply(app)
     }
 
+    /**
+     * The first pulse is expedited so JobScheduler can run it while the phone is dozing and hand
+     * it the network it runs on; [AutoReportWorker] opens the HTTP connection on that network.
+     * Expedition accepts only network/storage constraints, so [firstPulseConstraints] deliberately
+     * omits `setRequiresBatteryNotLow` (the old enqueue threw and never scheduled); the periodic
+     * pulse keeps the battery guard in [constraints]. Expedition cannot carry an initial delay, so
+     * [SETTLE_WINDOW_MS] moves into the worker ([FIRST_PULSE_INPUT]); collection timing is
+     * unchanged. RUN_AS_NON_EXPEDITED keeps a quota-exhausted pulse a normal job.
+     */
     private fun enqueueFirst(
         app: Context,
         constraints: Constraints,
@@ -100,11 +114,17 @@ object AutoReportScheduler {
             FIRST_PULSE,
             policy,
             OneTimeWorkRequestBuilder<AutoReportWorker>()
-                .setInitialDelay(SETTLE_WINDOW_MS, TimeUnit.MILLISECONDS)
+                .setInputData(workDataOf(FIRST_PULSE_INPUT to true))
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setConstraints(constraints)
                 .build(),
         )
     }
+
+    /** Expedition only supports network/storage constraints; see [enqueueFirst]. */
+    private fun firstPulseConstraints(): Constraints = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
 
     private fun constraints(): Constraints = Constraints.Builder()
         .setRequiresBatteryNotLow(true)

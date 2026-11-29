@@ -15,8 +15,8 @@ class DiagLogRingTest {
     }
 
     @Test
-    fun ringKeepsOnlyTheNewestLines() {
-        val ring = DiagLogRing(capacity = 200)
+    fun rollingPartKeepsOnlyTheNewestLines() {
+        val ring = DiagLogRing(capacity = 200, pinned = 0)
         for (i in 1..250) ring.add('I', "line$i")
         val lines = ring.snapshot()
         assertEquals(200, lines.size)
@@ -25,8 +25,30 @@ class DiagLogRingTest {
     }
 
     @Test
+    fun installPhaseLinesSurviveAFullRollingWindow() {
+        val ring = DiagLogRing()
+        for (i in 0 until DiagLogRing.PINNED) ring.add('I', "install$i")
+        for (i in 1..300) ring.add('I', "shade open session events=100 scans=1")
+        val lines = ring.snapshot()
+        assertEquals(200, lines.size)
+        assertEquals(
+            "the first install line is the one the report exists for",
+            "install0", lines.first().text,
+        )
+        assertEquals(
+            "all pinned install lines stay in order",
+            (0 until DiagLogRing.PINNED).map { "install$it" },
+            lines.take(DiagLogRing.PINNED).map { it.text },
+        )
+        assertEquals(
+            "the rolling part is the newest 150 lines",
+            150, lines.count { it.text.startsWith("shade open session") },
+        )
+    }
+
+    @Test
     fun aSingleLineIsCappedAtTheDumpTokenLimit() {
-        val ring = DiagLogRing(capacity = 2)
+        val ring = DiagLogRing(capacity = 2, pinned = 0)
         ring.add('E', "x".repeat(1_000))
         ring.add('I', "short")
         assertEquals(300, ring.snapshot().first().text.length)

@@ -1147,7 +1147,11 @@ class SystemUiAdapter(
         val adapterMethod = caps.setGroupExpandedAdapter
         val target = when {
             legacy != null -> identity.entry
-            adapterMethod != null -> identity.adapter
+            // Mixed A16 vendor shape: the legacy getEntry()/getKey()/getSbn() answered, so
+            // identityOfRow left `adapter` null, but the process only declares the adapter-typed
+            // setter (e.g. the ColorOS 17 proxy). Resolve the adapter for this write only; the
+            // snapshot/scan path keeps the PERF1 no-extra-getter rule.
+            adapterMethod != null -> identity.adapter ?: adapterOfRow(row)
             else -> null
         }
         val method = if (legacy != null) legacy else adapterMethod

@@ -91,7 +91,68 @@ class EntryIdentityShapeTest {
             "the adapter getter must stay untouched when the legacy entry answered",
             0, row.javaClass.getField("adapterCalls").getInt(row),
         )
+        row.javaClass.getField("mGroupExpansionManager").set(
+            row,
+            loader.loadClass(GROUP_MANAGER).getConstructor().newInstance(),
+        )
+        sut.executeForTest(
+            listOf(CoreWrite(CoreSurface.GROUP, "0|pkg|1|null|1000", "groupExpanded", true, "shape-test"))
+        )
+        assertEquals(
+            "the legacy setter still runs through the entry without the adapter getter",
+            true, row.javaClass.getField("groupExpanded").getBoolean(row),
+        )
+        assertEquals(0, row.javaClass.getField("adapterCalls").getInt(row))
     }
+
+    /**
+     * Mixed A16 shape: legacy `getEntry()`/`getKey()`/`getSbn()` answer, so `identityOfRow` stays
+     * in legacy mode and leaves `adapter` null, but the group manager only declares the
+     * EntryAdapter-typed setter (ColorOS 17 proxy). The write must resolve the adapter lazily.
+     */
+    @Test
+    fun legacyGettersWithAdapterOnlySetterReachTheAdapterOverload() {
+        val shape = Shape.legacyGettersAdapterOnlySetter()
+        val loader = compileAndLoad(shape)
+        val caps = Capabilities.buildForTest(loader)
+        assertTrue("legacy identity mode", !caps.identityV2)
+        assertNull("legacy setter absent", caps.setGroupExpanded)
+        assertNotNull("adapter setter present", caps.setGroupExpandedAdapter)
+        val row = newRow(loader, shape)
+        val entry = newEntry(loader, shape)
+        entry.javaClass.getField("mSbn").set(entry, statusBarNotification())
+        entry.javaClass.getField("row").set(entry, row)
+        row.javaClass.getField("mEntry").set(row, entry)
+        val adapterCls = loader.loadClass(ADAPTER_IMPL)
+        row.javaClass.getField("mEntryAdapter").set(
+            row,
+            adapterCls.getConstructor(loader.loadClass(ENTRY), loader.loadClass(ROW))
+                .newInstance(entry, row),
+        )
+        row.javaClass.getField("mGroupExpansionManager").set(
+            row,
+            loader.loadClass(GROUP_MANAGER).getConstructor().newInstance(),
+        )
+        val sut = SystemUiAdapter(PrefsBridge())
+        sut.bindCapabilitiesForTest(caps)
+        val key = sut.register(row)!!
+        assertEquals(key, sut.snapshot(row)?.key)
+        assertEquals(
+            "the snapshot path must not resolve the adapter in legacy mode",
+            0, adapterCalls(row),
+        )
+        sut.executeForTest(
+            listOf(CoreWrite(CoreSurface.GROUP, key, "groupExpanded", true, "shape-test"))
+        )
+        assertEquals(
+            "the adapter-typed setter reached the manager with the row's adapter",
+            true, row.javaClass.getField("groupExpanded").getBoolean(row),
+        )
+        assertEquals("only the group write resolves the adapter", 1, adapterCalls(row))
+    }
+
+    private fun adapterCalls(row: Any): Int =
+        row.javaClass.getField("adapterCalls").getInt(row)
 
     @Test
     fun a17AdapterModeNeverAsksTheAssertingLegacyGetter() {
@@ -301,6 +362,19 @@ class EntryIdentityShapeTest {
                 groupAdapterSig = false, presenter3arg = false, notifyReason = false,
                 pinnedMethod = true, showNotification = "none", baseShowNotification = false,
                 binderUpdate = false, removeAlt = false, adapterGetThrows = true,
+            )
+
+            /**
+             * Legacy identity getters answer, but the group manager only has the
+             * `setGroupExpanded(EntryAdapter, boolean)` overload (mixed A16 vendor shape).
+             */
+            fun legacyGettersAdapterOnlySetter() = Shape(
+                name = "legacy-adapter-setter", adapterShape = true, rowHasGetEntry = true,
+                rowHasEntryField = true, rowHasAdapter = true, entryHasGetKey = true,
+                entryHasGetSbn = true, rowHasSetHeadsUp = true, entryHasSetHeadsUp = false,
+                groupAdapterSig = true, presenter3arg = false, notifyReason = false,
+                pinnedMethod = true, showNotification = "none", baseShowNotification = false,
+                binderUpdate = false, removeAlt = false,
             )
 
             /** A17: the adapter answers; legacy `getEntry` asserts new mode on every call. */
@@ -557,7 +631,11 @@ class EntryIdentityShapeTest {
                         "throw new IllegalStateException(\"unsafeAssertInNewMode\"); }\n"
                 )
             } else {
-                append("    public EntryAdapter getEntryAdapter() { return mEntryAdapter; }\n")
+                append("    public int adapterCalls;\n")
+                append(
+                    "    public EntryAdapter getEntryAdapter() { adapterCalls++; " +
+                        "return mEntryAdapter; }\n"
+                )
             }
         }
         if (shape.rowHasSetHeadsUp) append("    public void setHeadsUp(boolean up) { mIsHeadsUp = up; }\n")
