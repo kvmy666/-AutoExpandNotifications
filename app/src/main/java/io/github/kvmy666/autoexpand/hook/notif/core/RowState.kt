@@ -49,6 +49,16 @@ class RowState(private val maxEntries: Int = MAX_ENTRIES) {
     }
 
     /**
+     * key -> `when` of the newest message that already had its heads-up. A message is its key plus
+     * its `when`; it alerts at most once. Deliberately kept across cancel: apps cancel and re-post
+     * the same message, and SystemUI may re-route that alert to another row of the group (GRP3).
+     */
+    private val alertedWhen = object : LinkedHashMap<String, Long>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean =
+            size > maxEntries
+    }
+
+    /**
      * One surface session spans the time the shade is open. `collapseGroups`/keyguard-on end it
      * and the next summary trigger (or keyguard-off) begins a new one. Within a session the
      * GROUP setter may fire at most once per summary.
@@ -196,10 +206,20 @@ class RowState(private val maxEntries: Int = MAX_ENTRIES) {
         newestByScope.clear()
         pendingSummaries.clear()
         collapsedGroups.clear()
+        alertedWhen.clear()
         sessionOpen = true
         openedThisSession.clear()
         keyguardState = null
     }
+
+    fun markAlerted(key: String, whenMillis: Long) {
+        val previous = alertedWhen[key]
+        if (previous == null || whenMillis > previous) alertedWhen[key] = whenMillis
+    }
+
+    /** True when the message [key]@[whenMillis] (or a newer one of the same key) already alerted. */
+    fun wasAlerted(key: String, whenMillis: Long): Boolean =
+        alertedWhen[key]?.let { whenMillis <= it } == true
 
     private fun info(key: String): KeyInfo = rows.getOrPut(key) {
         KeyInfo(key = key, pkg = null, groupKey = null, whenMillis = 0L)

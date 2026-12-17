@@ -553,8 +553,12 @@ class ExpandEngine(
             )
         }
 
-        if (!summary && isFresh(s.whenMillis)) {
+        // A group message alerts once: the same key+`when` re-posted (or re-routed to a sibling by
+        // SystemUI) is a repeat, not new content (GRP3).
+        val repeat = !summary && state.wasAlerted(s.key, s.whenMillis)
+        if (!summary && !repeat && isFresh(s.whenMillis)) {
             huds.offer(s.key, s.pkg, s.groupKey, s.whenMillis)
+            state.markAlerted(s.key, s.whenMillis)
             return result(
                 CoreDecision.ALLOW,
                 "hud-fresh",
@@ -567,9 +571,12 @@ class ExpandEngine(
         val newest = state.newest(s.pkg, s.groupKey)
         if (newest != null && newest.key != s.key) {
             val candidate = world.snapshot(newest.key)
-            if (candidate != null && !candidate.isSummaryRow() && isFresh(newest.whenMillis)) {
+            if (candidate != null && !candidate.isSummaryRow() && isFresh(newest.whenMillis) &&
+                !state.wasAlerted(candidate.key, newest.whenMillis)
+            ) {
                 huds.remove(s.key)
                 huds.offer(candidate.key, candidate.pkg, candidate.groupKey, newest.whenMillis)
+                state.markAlerted(candidate.key, newest.whenMillis)
                 val write = CoreWrite(
                     surface = CoreSurface.HUD,
                     key = s.key,
@@ -599,11 +606,13 @@ class ExpandEngine(
             )
         }
 
+        val vetoReason = if (repeat) "hud-repeat" else "hud-stale"
         return result(
             CoreDecision.VETO,
-            "hud-stale",
+            vetoReason,
             "core.HudOffer",
-            "v2 HUD veto stale key=${s.key} when=${s.whenMillis} age=${ageOf(s.whenMillis)}",
+            "v2 HUD veto ${vetoReason.removePrefix("hud-")} key=${s.key} when=${s.whenMillis} " +
+                "age=${ageOf(s.whenMillis)}",
         )
     }
 
