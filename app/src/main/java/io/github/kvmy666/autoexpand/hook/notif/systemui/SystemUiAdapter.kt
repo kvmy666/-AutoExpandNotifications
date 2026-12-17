@@ -151,8 +151,8 @@ class SystemUiAdapter(
     private val rows = ConcurrentHashMap<String, WeakReference<Any>>()
     /** key -> NotificationEntry, for HUD substitution. */
     private val entries = ConcurrentHashMap<String, WeakReference<Any>>()
-    /** package -> summary keys currently in the registry, verified live on read. */
-    private val summaryKeys = ConcurrentHashMap<String, MutableSet<String>>()
+    /** package -> summary keys whose notification is alive (post..cancel), verified on read. */
+    private val summaryKeys = LiveSummaryRegistry()
     /** A16/17 only: rows seen in the same app group, even before its summary is rendered. */
     private val groupMembers = ConcurrentHashMap<String, MutableSet<String>>()
     /** Packages already back-filled once from the registry; later summaries register themselves. */
@@ -295,8 +295,7 @@ class SystemUiAdapter(
     }
 
     private fun noteSummaryKey(key: String, pkg: String?) {
-        if (pkg == null) return
-        summaryKeys.computeIfAbsent(pkg) { ConcurrentHashMap.newKeySet() }.add(key)
+        summaryKeys.note(pkg, key)
     }
 
     // ── CoreWorld ────────────────────────────────────────────────────────────
@@ -568,28 +567,26 @@ class SystemUiAdapter(
 
     private fun pkgHasLiveSummary(pkg: String?): Boolean {
         if (pkg == null) return false
-        val set = summaryKeys.computeIfAbsent(pkg) { ConcurrentHashMap.newKeySet() }
         // One back-fill for rows registered before their summary: a summary that arrives later
         // calls noteSummary itself, so this scan is not repeated on every single-row snapshot.
         // Rescan while no summary is known on the A16/17 identity migration only: a child can be
         // snapshotted before its summary attaches. Legacy builds keep the original one-shot scan.
-        if (summaryScanned.add(pkg) || (caps.identityV2 && set.isEmpty())) {
+        if (summaryScanned.add(pkg) || (caps.identityV2 && summaryKeys.isEmpty(pkg))) {
             for ((key, ref) in rows) {
                 val row = ref.get() ?: continue
-                if (rowPackage(row) == pkg && rowIsSummary(row)) set.add(key)
+                if (rowPackage(row) == pkg && rowIsSummary(row)) summaryKeys.note(pkg, key)
             }
         }
-        val it = set.iterator()
-        while (it.hasNext()) {
-            val key = it.next()
-            val row = rowFor(key)
-            if (row == null || !isAttached(row) || !rowIsSummary(row)) {
-                it.remove()
-                continue
-            }
-            return true
-        }
-        return false
+        // Liveness is the notification's lifecycle (registered until cancelled, row still a
+        // summary), never `isAttachedToWindow`: the summary row is detached while the shade is
+        // closed or the app regroups, and that is exactly when a stale child HUD arrives (GRP2).
+        return summaryKeys.hasLive(pkg) { key -> rowFor(key)?.let { rowIsSummary(it) } == true }
+    }
+
+    /** A cancelled notification leaves every group registry. */
+    private fun forgetKey(key: String) {
+        summaryKeys.forget(key)
+        for (set in groupMembers.values) set.remove(key)
     }
 
     private fun attachedChildren(row: Any): List<Any> {
@@ -611,12 +608,6 @@ class SystemUiAdapter(
         val sbn = sbnOfIdentity(identityOfRow(row)) ?: return null
         return callString(caps.sbnPackage, sbn)
     }
-
-    private fun isAttached(row: Any): Boolean =
-        try { (row as? View)?.isAttachedToWindow == true } catch (t: Throwable) {
-            logOnce("attached") { "isAttachedToWindow failed: ${t.javaClass.simpleName}" }
-            false
-        }
 
     private fun isDozing(): Boolean {
         val ctx = prefs.appContext ?: run {
@@ -1599,6 +1590,7 @@ class SystemUiAdapter(
                     "SystemUiAdapter.removeNotification", "before", enabled = { EngineGate.ready },
                 ) {
                     val key = param.args.getOrNull(0) as? String ?: return
+                    forgetKey(key)
                     val result = engine.handle(
                         io.github.kvmy666.autoexpand.hook.notif.core.CoreEvent.Cancel(key)
                     )
